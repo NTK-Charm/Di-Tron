@@ -1,0 +1,47 @@
+[
+  {
+    "_id": "users_mwz1w46p_6vgy",
+    "name": "H",
+    "email": "khach@gmail.com",
+    "password": "$2a$10$Uxe2MA1TvUgYGaW/DeVzGODC4LQCamH9h/tRedyvjYifHjmK/epTi",
+    "phone": "",
+    "role": "guest",
+    "createdAt": "2026-11-27T14:02:19.057Z"
+  },
+  {
+    "_id": "users_mw5uehpo_usm0",
+    "name": "Khương Trọng Nguyễn",
+    "email": "ntk.0510.2005@gmail.com",
+    "password": "$2a$10$nBSVLJ9pJMwPpjPIixQlyOtVbtLlVpLRFVD4yqWX7i7URQVANxKA2",
+    "phone": "0764076080",
+    "role": "guest",
+    "createdAt": "2026-11-07T03:27:20.364Z"
+  },
+  {
+    "_id": "user_admin_01",
+    "name": "Quản trị hệ thống",
+    "email": "admin@odau.vn",
+    "password": "$2a$10$MxBYyao1EbvAVdjJw6VJa.njSf1ayqjZCTr6QIZVmDgW2EzHrIayG",
+    "phone": "0901234567",
+    "role": "admin",
+    "createdAt": "2026-11-07T03:01:15.614Z"
+  },
+  {
+    "_id": "user_host_01",
+    "name": "Chủ nhà KIm Long",
+    "email": "host@odau.vn",
+    "password": "$2a$10$MxBYyao1EbvAVdjJw6VJa./TprPW5xuhafMNyNO48ohycL9iRT.lu",
+    "phone": "0987654321",
+    "role": "owner",
+    "createdAt": "2026-11-07T03:01:15.683Z"
+  },
+  {
+    "_id": "user_guest_01",
+    "name": "Nguyễn Minh Anh",
+    "email": "guest@odau.vn",
+    "password": "$2a$10$MxBYyao1EbvAVdjJw6VJa.e5gcVuvq5vZ6cs3v2LH8LcVnLEN86/i",
+    "phone": "0912345678",
+    "role": "guest",
+    "createdAt": "2026-11-07T03:01:15.753Z"
+  }
+]

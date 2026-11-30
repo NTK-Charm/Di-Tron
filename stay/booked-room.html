@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thông tin đơn đặt phòng — Ở Đâu?</title>
+  <meta name="description" content="Thông tin chi tiết chỗ nghỉ và lịch lưu trú đã đặt.">
+  <link rel="stylesheet" href="../theme.css">
+  <script src="../api.js"></script>
+  <script src="../site.js"></script>
+  <script src="../components/site-layout.js"></script>
+  <style>
+    .booked-gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+      gap: 10px;
+      margin: 20px 0;
+    }
+    .booked-gallery img {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      object-fit: cover;
+      border-radius: calc(var(--radius) * .65);
+      background: var(--color-soft);
+    }
+    .booked-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 350px;
+      gap: 24px;
+      align-items: start;
+    }
+    .booked-info h2 {
+      margin: 0 0 8px;
+    }
+    .booked-info p {
+      color: var(--color-muted);
+      line-height: 1.7;
+    }
+    .booking-summary {
+      position: sticky;
+      top: 96px;
+    }
+    .booking-summary dl {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      margin: 16px 0 0;
+    }
+    .booking-summary dt {
+      color: var(--color-muted);
+    }
+    .booking-summary dd {
+      margin: 0;
+      text-align: right;
+      font-weight: 700;
+    }
+    .booked-amenities {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 0;
+      list-style: none;
+    }
+    .booked-amenities li {
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--color-soft);
+      font-size: 13px;
+    }
+
+    /* Phong cách dành riêng cho Khách (User view) */
+    .booked-host-grid {
+      display: grid;
+      grid-template-columns: minmax(220px, .8fr) minmax(0, 1.2fr);
+      align-items: center;
+      gap: 24px;
+      margin-top: 18px;
+    }
+    .booked-host-card {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 20px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      background: var(--color-bg);
+    }
+    .booked-host-avatar {
+      display: grid;
+      flex: 0 0 72px;
+      width: 72px;
+      height: 72px;
+      overflow: hidden;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--color-primary);
+      color: var(--color-primary-contrast);
+      font-size: 25px;
+      font-weight: 800;
+    }
+    .booked-host-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .booked-host-facts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .booked-host-fact {
+      padding: 12px 8px;
+      border-top: 1px solid var(--color-border);
+    }
+    .booked-host-fact strong,
+    .booked-host-fact span {
+      display: block;
+    }
+    .booked-host-fact span,
+    .booked-host-badge {
+      color: var(--color-muted);
+      font-size: 12px;
+    }
+    .booked-host-copy p,
+    .booked-review p {
+      color: var(--color-muted);
+      line-height: 1.7;
+    }
+    .booked-review {
+      padding: 16px 0;
+      border-top: 1px solid var(--color-border);
+    }
+
+    /* Phong cách dành riêng cho Chủ nhà (Host view) */
+    .host-mode-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 16px 20px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: var(--radius);
+      margin: 18px 0 24px;
+    }
+    .host-action-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .host-badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+      font-size: 12px;
+      font-weight: 700;
+      vertical-align: middle;
+    }
+    .guest-profile-card {
+      display: grid;
+      grid-template-columns: 64px minmax(0, 1fr);
+      gap: 18px;
+      align-items: center;
+      padding: 18px 20px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      background: var(--color-bg);
+      margin-top: 14px;
+    }
+    .guest-avatar-circle {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: #0284c7;
+      color: #ffffff;
+      font-size: 22px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      text-transform: uppercase;
+    }
+    .guest-fields-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .guest-field-item {
+      padding: 10px 14px;
+      background: var(--color-soft);
+      border-radius: calc(var(--radius) * .7);
+      border: 1px solid var(--color-border);
+    }
+    .guest-field-item span {
+      display: block;
+      font-size: 11px;
+      color: var(--color-muted);
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .guest-field-item strong {
+      display: block;
+      font-size: 14px;
+      margin-top: 4px;
+      word-break: break-all;
+    }
+    .guest-note-box {
+      margin-top: 14px;
+      padding: 14px 16px;
+      background: #fefce8;
+      border-left: 4px solid #eab308;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      font-size: 13px;
+      color: #713f12;
+      line-height: 1.6;
+    }
+    .host-payout-box {
+      margin: 16px 0;
+      padding: 18px;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      border-radius: var(--radius);
+    }
+    .host-payout-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: #166534;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+    .host-payout-val {
+      font-size: 26px;
+      font-weight: 900;
+      color: #15803d;
+      margin-top: 4px;
+    }
+    .host-payout-sub {
+      font-size: 11px;
+      color: #166534;
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+    .vat-info-card {
+      padding: 16px 18px;
+      border: 1px dashed var(--color-border);
+      border-radius: var(--radius);
+      background: var(--color-soft);
+      margin-top: 14px;
+    }
+    .vat-info-card dl {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 8px;
+      margin: 0;
+    }
+    .vat-info-card dt {
+      color: var(--color-muted);
+      font-size: 13px;
+    }
+    .vat-info-card dd {
+      margin: 0;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .cleaning-reminder {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      background: #eff6ff;
+      border-left: 4px solid #3b82f6;
+      border-radius: 0 var(--radius) var(--radius) 0;
+      font-size: 13px;
+      color: #1e40af;
+      margin-top: 14px;
+      line-height: 1.6;
+    }
+
+    @media (max-width: 760px) {
+      .booked-layout {
+        grid-template-columns: 1fr;
+      }
+      .booking-summary {
+        position: static;
+      }
+      .booked-host-grid {
+        grid-template-columns: 1fr;
+      }
+      .guest-profile-card {
+        grid-template-columns: 1fr;
+        text-align: center;
+      }
+      .guest-avatar-circle {
+        margin: 0 auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <site-header></site-header>
+  <main class="container">
+    <section class="page-top">
+      <a id="backLink" class="text-link" href="/orders/orders.html">← Quay lại</a>
+      <div style="display:flex; align-items:center; gap:8px; margin-top:16px;">
+        <span class="eyebrow" id="pageEyebrow" style="color:var(--color-primary); margin:0;">Thông tin đơn đặt phòng</span>
+        <span id="roleIndicator" class="host-badge-pill" hidden></span>
+      </div>
+      <h1 id="pageHeading" style="margin-top:6px;">Đang tải thông tin…</h1>
+      <p id="pageMeta" style="color:var(--color-muted);"></p>
+    </section>
+
+    <!-- Thông báo trang -->
+    <div id="pageMessage" class="notice" role="status" hidden></div>
+
+    <div id="bookedRoomContent" hidden>
+      <!-- Thanh hành động cho Chủ nhà (Host Action Bar) -->
+      <div id="hostActionBar" class="host-mode-banner" hidden>
+        <div>
+          <div style="font-size:12px; font-weight:700; color:#166534; text-transform:uppercase;">Thao tác quản lý đơn phòng của Host</div>
+          <p style="margin:4px 0 0; font-size:13px; color:#15803d">Trạng thái hiện tại: <strong id="hostActionBarStatus">Chờ xác nhận</strong></p>
+        </div>
+        <div class="host-action-btns">
+          <button id="btnHostConfirm" class="btn" style="background:#15803d; color:#fff; border:0; padding:8px 16px; font-size:13px; border-radius:var(--radius); cursor:pointer;" type="button">✓ Xác nhận đặt phòng</button>
+          <button id="btnHostReject" class="btn btn-outline" style="color:var(--color-danger); border-color:var(--color-danger); padding:8px 16px; font-size:13px; border-radius:var(--radius); cursor:pointer;" type="button">✕ Từ chối đơn</button>
+          <button id="btnHostComplete" class="btn btn-outline" style="display:none; padding:8px 16px; font-size:13px; border-radius:var(--radius); cursor:pointer;" type="button">✓ Đánh dấu hoàn thành</button>
+          <button id="btnHostCancelConfirmed" class="btn btn-outline" style="display:none; color:var(--color-danger); border-color:var(--color-danger); padding:8px 16px; font-size:13px; border-radius:var(--radius); cursor:pointer;" type="button">Hủy đơn</button>
+          <a id="btnHostCall" class="btn btn-outline" style="padding:8px 14px; font-size:13px; border-radius:var(--radius); text-decoration:none;" href="#">📞 Gọi khách</a>
+          <a id="btnHostEmail" class="btn btn-outline" style="padding:8px 14px; font-size:13px; border-radius:var(--radius); text-decoration:none;" href="#">✉ Gửi email</a>
+        </div>
+      </div>
+
+      <!-- Ảnh chỗ nghỉ -->
+      <div id="stayGallery" class="booked-gallery"></div>
+
+      <div class="booked-layout">
+        <!-- Cột bên trái: Nội dung chi tiết -->
+        <div class="booked-info">
+
+          <!-- SECTION HOST ONLY: THÔNG TIN KHÁCH LƯU TRÚ (Thay thế Gặp gỡ host) -->
+          <section id="hostGuestSection" class="panel" style="margin-bottom:18px;" hidden>
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <h2 style="margin:0;">Thông tin khách lưu trú</h2>
+              <span class="status" style="background:#e0f2fe; color:#0369a1;">Khách đặt phòng</span>
+            </div>
+            <p style="margin-top:4px;">Thông tin liên hệ của khách hàng để chủ nhà đón tiếp và đối chiếu khi nhận phòng.</p>
+            
+            <div class="guest-profile-card">
+              <div id="guestAvatar" class="guest-avatar-circle">KH</div>
+              <div>
+                <h3 id="guestName" style="margin:0; font-size:18px;">Khách lưu trú</h3>
+                <p id="guestAccountNote" style="font-size:12px; color:var(--color-muted); margin:4px 0 0;">Khách đặt qua nền tảng Ở Đâu?</p>
+              </div>
+            </div>
+
+            <div class="guest-fields-grid">
+              <div class="guest-field-item">
+                <span>Số điện thoại</span>
+                <strong id="guestPhone">—</strong>
+              </div>
+              <div class="guest-field-item">
+                <span>Email liên hệ</span>
+                <strong id="guestEmail">—</strong>
+              </div>
+              <div class="guest-field-item">
+                <span>Số lượng khách</span>
+                <strong id="guestCountDisplay">2 khách</strong>
+              </div>
+              <div class="guest-field-item">
+                <span>Thời gian nhận phòng</span>
+                <strong id="guestCheckinTimeDisplay">14:00</strong>
+              </div>
+            </div>
+
+            <div id="guestNoteBox" class="guest-note-box">
+              <strong>Lời nhắn / Yêu cầu đặc biệt từ khách:</strong>
+              <p id="guestNoteText" style="margin:6px 0 0; font-style:italic;">Không có ghi chú đặc biệt.</p>
+            </div>
+          </section>
+
+          <!-- SECTION HOST ONLY: KẾ HOẠCH LƯU TRÚ & CHUẨN BỊ PHÒNG -->
+          <section id="hostPreparationSection" class="panel" style="margin-bottom:18px;" hidden>
+            <h2>Lịch lưu trú & Chuẩn bị chỗ nghỉ</h2>
+            <p>Vui lòng bố trí nhân sự dọn dẹp và chuẩn bị đầy đủ tiện nghi trước khi khách đến.</p>
+            <div class="cleaning-reminder">
+              <span style="font-size:20px; line-height:1;">⏰</span>
+              <div>
+                <strong>Quy chuẩn giãn cách dọn dẹp (Cleaning gap 2 tiếng):</strong>
+                <p style="margin:4px 0 0;">Hệ thống đảm bảo phòng trống ít nhất 2 giờ giữa các lượt khách. Hãy hoàn tất vệ sinh và khử khuẩn trước <strong id="hostCleaningTargetTime">14:00</strong> ngày nhận phòng.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- SECTION HOST ONLY: THÔNG TIN XUẤT HÓA ĐƠN VAT (NẾU CÓ) -->
+          <section id="hostVatSection" class="panel" style="margin-bottom:18px;" hidden>
+            <h2>Yêu cầu hóa đơn VAT</h2>
+            <div id="vatContent"></div>
+          </section>
+
+          <!-- SECTION CHUNG: THÔNG TIN CHỖ NGHỈ & TIỆN NGHI -->
+          <section class="panel" style="margin-bottom:18px;">
+            <h2 id="stayType"></h2>
+            <p id="stayDescription"></p>
+          </section>
+
+          <section class="panel" style="margin-bottom:18px;">
+            <h2>Tiện nghi chỗ nghỉ</h2>
+            <ul id="amenities" class="booked-amenities"></ul>
+          </section>
+
+          <!-- SECTION GUEST ONLY: GẶP GỠ HOST CỦA BẠN (Chỉ hiển thị cho Khách xem) -->
+          <section id="guestMeetHostSection" class="panel" style="margin-bottom:18px;">
+            <h2>Gặp gỡ host của bạn</h2>
+            <div class="booked-host-grid">
+              <div>
+                <div class="booked-host-card">
+                  <div id="hostAvatar" class="booked-host-avatar" aria-hidden="true">H</div>
+                  <div>
+                    <h3 id="hostName" style="margin:0">Chủ nhà</h3>
+                    <span id="hostBadge" class="booked-host-badge"></span>
+                  </div>
+                </div>
+                <div class="booked-host-facts">
+                  <div class="booked-host-fact"><strong id="hostRating"></strong><span>Đánh giá chỗ nghỉ</span></div>
+                  <div class="booked-host-fact"><strong id="hostPlace"></strong><span>Khu vực chỗ nghỉ</span></div>
+                </div>
+              </div>
+              <div class="booked-host-copy">
+                <h3 id="hostGreeting" style="margin:0"></h3>
+                <p id="hostDescription"></p>
+                <h3>Thông tin chủ nhà</h3>
+                <p id="hostSupport"></p>
+                <div id="coHostList" hidden></div>
+                <button id="messageHostBtn" class="btn btn-outline" type="button">Nhắn tin cho host</button>
+                <p id="messageHostNotice" role="status" hidden style="font-size:13px">Tính năng nhắn tin cho host sẽ sớm ra mắt.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- SECTION GUEST ONLY: ĐÁNH GIÁ TỪ KHÁCH LƯU TRÚ (Chỉ hiển thị cho Khách xem) -->
+          <section id="guestReviewsSection" class="panel">
+            <h2>Đánh giá từ khách lưu trú</h2>
+            <p><strong id="reviewsScore"></strong> <span id="reviewsCountText" style="color:var(--color-muted)"></span></p>
+            <div id="reviewsList"></div>
+          </section>
+        </div>
+
+        <!-- Cột bên phải: Tóm tắt đơn phòng & Tài chính -->
+        <aside class="panel booking-summary">
+          <!-- TIÊU ĐỀ & TRẠNG THÁI TỔNG QUAN -->
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h2 id="summaryHeading" style="margin:0;">Thông tin đặt phòng</h2>
+            <span id="bookingStatus" class="status"></span>
+          </div>
+
+          <!-- CHI TIẾT ĐƠN PHÒNG CHUNG -->
+          <dl id="commonSummaryDl">
+            <dt>Mã đặt chỗ</dt><dd id="bookingId"></dd>
+            <dt>Nhận phòng</dt><dd id="checkin"></dd>
+            <dt>Trả phòng</dt><dd id="checkout"></dd>
+            <dt>Thời gian</dt><dd id="nightsStay"></dd>
+            <dt>Số khách</dt><dd id="guests"></dd>
+          </dl>
+
+          <!-- PHẦN DÀNH CHO USER: TỔNG TIỀN KHÁCH TRẢ -->
+          <div id="guestPriceBlock">
+            <dl style="border-top:1px solid var(--color-border); padding-top:12px; margin-top:12px;">
+              <dt style="font-size:15px; color:var(--color-text);">Tổng tiền</dt>
+              <dd id="totalGuest" style="font-size:18px; color:var(--color-primary); font-weight:800;"></dd>
+            </dl>
+            <p id="guestPaymentStatusNote" style="font-size:12px; color:var(--color-muted); margin:8px 0 0;"></p>
+            <div id="guestCancelWrap" style="margin-top:16px;" hidden>
+              <button id="btnGuestCancel" class="btn btn-outline" style="width:100%; color:var(--color-danger); border-color:var(--color-danger);" type="button">Hủy đặt phòng</button>
+            </div>
+            <p style="font-size:12px; margin:14px 0 0; color:var(--color-muted);">Đây là trang xem thông tin chuyến đi của bạn.</p>
+          </div>
+
+          <!-- PHẦN DÀNH CHO HOST: BẢNG KÊ DOANH THU & QUYẾT TOÁN CHỦ NHÀ -->
+          <div id="hostPayoutBlock" hidden>
+            <div style="border-top:1px solid var(--color-border); margin:14px 0 10px;"></div>
+            <h3 style="margin:0 0 10px; font-size:14px; text-transform:uppercase; letter-spacing:.5px; color:var(--color-muted);">Quyết toán tài chính Chủ nhà</h3>
+            
+            <dl style="margin:0 0 10px;">
+              <dt>Tổng thu từ khách</dt>
+              <dd id="hostGrossTotal" style="font-weight:700;"></dd>
+              <dt>Phí sàn Ở Đâu? (10%)</dt>
+              <dd id="hostCommission" style="color:var(--color-danger); font-weight:700;"></dd>
+            </dl>
+
+            <div class="host-payout-box">
+              <div class="host-payout-label">Doanh thu thực nhận của Host (90%)</div>
+              <div id="hostNetRevenue" class="host-payout-val">0đ</div>
+              <div class="host-payout-sub">Đã khấu trừ 10% phí dịch vụ vận hành nền tảng</div>
+            </div>
+
+            <dl style="margin-top:12px;">
+              <dt>Phương thức</dt><dd id="hostPaymentMethod" style="font-size:12px;">—</dd>
+              <dt>Thanh toán</dt><dd id="hostPaymentStatusBadge" style="font-size:12px;">—</dd>
+            </dl>
+
+            <div style="margin-top:18px; display:flex; flex-direction:column; gap:8px;">
+              <button id="btnPrintReceipt" class="btn btn-outline" style="width:100%; font-size:13px;" type="button">🖨 In phiếu đơn phòng</button>
+              <a href="/owner/owner.html" class="btn" style="text-align:center; width:100%; font-size:13px; text-decoration:none; background:var(--color-soft); color:var(--color-text);">Quay lại Cổng chủ nhà</a>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+  <site-footer></site-footer>
+
+  <script>
+    (async function () {
+      const params = new URLSearchParams(location.search);
+      const orderId = params.get('order') || '';
+      
+      const showMessage = (message, isError = false) => {
+        const element = document.querySelector('#pageMessage');
+        element.textContent = message;
+        element.style.borderColor = isError ? 'var(--color-danger)' : 'var(--color-primary)';
+        element.style.color = isError ? 'var(--color-danger)' : 'var(--color-text)';
+        element.hidden = false;
+      };
+
+      // 1. Tải dữ liệu đơn hàng
+      const orders = OD.get('odauOrders', []);
+      let order = orders.find(item => String(item.id || item._id || item.orderCode || '') === orderId);
+
+      // Thử tải qua API nếu có
+      if (!order && window.OD_API && typeof window.OD_API.getOrders === 'function') {
+        try {
+          const apiResponse = await window.OD_API.getOrders();
+          order = apiResponse?.orders?.find(item => String(item.id || item._id || item.orderCode || '') === orderId);
+        } catch (error) {
+          console.warn('[Booked room] API getOrders error:', error.message);
+        }
+      }
+
+      if (!order) {
+        showMessage('Không tìm thấy thông tin đơn đặt phòng trên hệ thống hoặc thiết bị này.', true);
+        return;
+      }
+
+      // 2. Tải thông tin chỗ nghỉ liên kết
+      let stay = OD.get('odauAdminStays', []).find(item => item.name === (order.stay || order.stayName));
+      if (window.OD_API && typeof window.OD_API.getStays === 'function') {
+        try {
+          const response = await window.OD_API.getStays();
+          const remoteStay = response?.stays?.find(item =>
+            item.name === (order.stay || order.stayName)
+            || (order.stayId && (item._id === order.stayId || item.id === order.stayId))
+          );
+          if (remoteStay) stay = { ...remoteStay, ...stay };
+        } catch (error) {
+          console.warn('[Booked room] Không tải được thông tin chỗ nghỉ từ máy chủ:', error.message);
+        }
+      }
+
+      // 3. Xác định góc nhìn: CHỈ CÓ HOST (khi truy cập từ /owner kèm returnTo=owner) MỚI CÓ GIAO DIỆN & NÚT THAO TÁC CỦA HOST
+      const fromOwner = params.get('returnTo') === 'owner';
+      const isHostView = fromOwner;
+
+      // 4. Chuẩn bị dữ liệu cơ bản
+      const stayName = order.stay || order.stayName || stay?.name || 'Chỗ nghỉ';
+      const orderCode = order.id || order.orderCode || order._id || '—';
+      const arrival = order.arrival || order.checkin || '—';
+      const departure = order.departure || order.checkout || '—';
+      const checkinTime = order.checkinTime || '14:00';
+      const checkoutTime = order.checkoutTime || '11:00';
+      const guests = order.guests || '2 khách';
+      const total = Number(order.total || 0);
+      const commission = Math.round(total * 0.1);
+      const netRevenue = total - commission;
+      const guestName = order.guest || order.guestName || 'Khách lưu trú';
+      const guestEmail = order.email || order.guestEmail || order.accountEmail || 'Chưa cung cấp';
+      const guestPhone = order.phone || 'Chưa cung cấp';
+      const guestNote = order.note || '';
+      const paymentMethod = order.payment || order.paymentMethod || 'Chưa chọn';
+      
+      const bankTransfer = String(paymentMethod).toLowerCase().includes('chuyển khoản');
+      const isConfirmed = ['Đã xác nhận', 'confirmed'].includes(order.status);
+      const paymentStatus = order.paymentStatus === 'Đã thanh toán' || order.paymentStatus === 'paid' || (bankTransfer && isConfirmed)
+        ? 'Đã thanh toán'
+        : ['Khách báo đã chuyển khoản - chờ đối soát', 'reported_pending_verification'].includes(order.paymentStatus) || (bankTransfer && !isConfirmed)
+          ? 'Chờ đối soát'
+          : order.paymentStatus === 'Chưa thanh toán' || order.paymentStatus === 'unpaid' ? 'Chưa thanh toán' : (order.paymentStatus || 'Chưa thanh toán');
+
+      // Tính số đêm
+      let nights = Number(order.nights || 0);
+      if (!nights && arrival !== '—' && departure !== '—') {
+        const d1 = new Date(arrival);
+        const d2 = new Date(departure);
+        const diff = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+        nights = diff > 0 ? diff : 1;
+      }
+      nights = nights || 1;
+
+      // 5. Render Giao diện theo Góc nhìn (Chủ nhà vs Khách)
+      const backLink = document.querySelector('#backLink');
+      const pageEyebrow = document.querySelector('#pageEyebrow');
+      const roleIndicator = document.querySelector('#roleIndicator');
+      const pageHeading = document.querySelector('#pageHeading');
+      const pageMeta = document.querySelector('#pageMeta');
+      const summaryHeading = document.querySelector('#summaryHeading');
+      const hostActionBar = document.querySelector('#hostActionBar');
+      const hostGuestSection = document.querySelector('#hostGuestSection');
+      const hostPreparationSection = document.querySelector('#hostPreparationSection');
+      const hostVatSection = document.querySelector('#hostVatSection');
+      const guestMeetHostSection = document.querySelector('#guestMeetHostSection');
+      const guestReviewsSection = document.querySelector('#guestReviewsSection');
+      const guestPriceBlock = document.querySelector('#guestPriceBlock');
+      const hostPayoutBlock = document.querySelector('#hostPayoutBlock');
+
+      if (isHostView) {
+        // === GÓC NHÌN CHỦ NHÀ (HOST) ===
+        document.title = `Đơn đặt phòng #${orderCode} (Dành cho chủ nhà) — Ở Đâu?`;
+        backLink.href = '/owner/owner.html';
+        backLink.textContent = '← Quay lại Cổng chủ nhà (Quản lý đặt phòng)';
+        
+        pageEyebrow.textContent = 'CỔNG CHỦ NHÀ · QUẢN LÝ ĐƠN ĐẶT PHÒNG';
+        roleIndicator.textContent = 'Chế độ Chủ nhà / Host';
+        roleIndicator.hidden = false;
+
+        pageHeading.textContent = `Đơn #${orderCode} — ${stayName}`;
+        pageMeta.textContent = `Khách đặt: ${guestName} · Lưu trú: ${arrival} (${checkinTime}) → ${departure} (${checkoutTime}) · ${stay?.place || order.place || ''}`;
+
+        summaryHeading.textContent = 'Chi tiết đặt phòng & Tài chính';
+        
+        // Hiển thị thanh thao tác cho Host (Chỉ Host mới có)
+        hostActionBar.hidden = false;
+        hostActionBar.style.display = 'flex';
+        document.querySelector('#hostActionBarStatus').textContent = order.status || 'Chờ xác nhận';
+
+        // Phân quyền nút bấm thao tác Host
+        const btnHostConfirm = document.querySelector('#btnHostConfirm');
+        const btnHostReject = document.querySelector('#btnHostReject');
+        const btnHostComplete = document.querySelector('#btnHostComplete');
+        const btnHostCancelConfirmed = document.querySelector('#btnHostCancelConfirmed');
+
+        if (order.status === 'Chờ xác nhận') {
+          btnHostConfirm.style.display = 'inline-block';
+          btnHostReject.style.display = 'inline-block';
+          btnHostComplete.style.display = 'none';
+          btnHostCancelConfirmed.style.display = 'none';
+        } else if (order.status === 'Đã xác nhận') {
+          btnHostConfirm.style.display = 'none';
+          btnHostReject.style.display = 'none';
+          btnHostComplete.style.display = 'inline-block';
+          btnHostCancelConfirmed.style.display = 'inline-block';
+        } else {
+          btnHostConfirm.style.display = 'none';
+          btnHostReject.style.display = 'none';
+          btnHostComplete.style.display = 'none';
+          btnHostCancelConfirmed.style.display = 'none';
+        }
+
+        // Cập nhật link gọi / gửi email cho khách
+        const btnHostCall = document.querySelector('#btnHostCall');
+        const btnHostEmail = document.querySelector('#btnHostEmail');
+        if (order.phone) {
+          btnHostCall.href = `tel:${order.phone}`;
+          btnHostCall.style.display = 'inline-block';
+        } else {
+          btnHostCall.style.display = 'none';
+        }
+        if (order.email || order.guestEmail) {
+          btnHostEmail.href = `mailto:${order.email || order.guestEmail}?subject=X%C3%A1c%20nh%E1%BA%ADn%20%C4%91%E1%BA%B7t%20ph%C3%B2ng%20t%E1%BA%A1i%20${encodeURIComponent(stayName)}`;
+          btnHostEmail.style.display = 'inline-block';
+        } else {
+          btnHostEmail.style.display = 'none';
+        }
+
+        // Hiển thị các panel dành riêng cho Host
+        hostGuestSection.hidden = false;
+        hostPreparationSection.hidden = false;
+
+        // Điền thông tin khách lưu trú
+        const initials = guestName.trim().split(/\s+/).slice(-2).map(p => p.charAt(0)).join('').toUpperCase() || 'KH';
+        document.querySelector('#guestAvatar').textContent = initials;
+        document.querySelector('#guestName').textContent = guestName;
+        document.querySelector('#guestPhone').textContent = guestPhone;
+        document.querySelector('#guestEmail').textContent = guestEmail;
+        document.querySelector('#guestCountDisplay').textContent = guests;
+        document.querySelector('#guestCheckinTimeDisplay').textContent = `${arrival} lúc ${checkinTime}`;
+        document.querySelector('#hostCleaningTargetTime').textContent = `${checkinTime} ngày ${arrival}`;
+
+        if (guestNote) {
+          document.querySelector('#guestNoteText').textContent = `"${guestNote}"`;
+          document.querySelector('#guestNoteBox').hidden = false;
+        } else {
+          document.querySelector('#guestNoteText').textContent = 'Khách không để lại ghi chú đặc biệt.';
+        }
+
+        // Hóa đơn VAT
+        if (order.invoiceRequested && order.invoiceInfo) {
+          document.querySelector('#vatContent').innerHTML = `
+            <div class="vat-info-card">
+              <div style="font-size:12px; font-weight:700; color:var(--color-primary); margin-bottom:8px; text-transform:uppercase;">Thông tin xuất hóa đơn điện tử cho khách:</div>
+              <dl>
+                <dt>Tên công ty / Đơn vị:</dt><dd>${OD.escape(order.invoiceInfo.companyName || '—')}</dd>
+                <dt>Mã số thuế (MST):</dt><dd>${OD.escape(order.invoiceInfo.taxCode || '—')}</dd>
+                <dt>Địa chỉ doanh nghiệp:</dt><dd>${OD.escape(order.invoiceInfo.address || '—')}</dd>
+                <dt>Email nhận hóa đơn:</dt><dd>${OD.escape(order.invoiceInfo.email || guestEmail)}</dd>
+              </dl>
+            </div>
+          `;
+          hostVatSection.hidden = false;
+        } else {
+          document.querySelector('#vatContent').innerHTML = `<p style="color:var(--color-muted); margin:0;">Khách không yêu cầu xuất hóa đơn VAT cho đơn lưu trú này.</p>`;
+          hostVatSection.hidden = false;
+        }
+
+        // Ẩn các phần của Guest
+        guestMeetHostSection.hidden = true;
+        guestReviewsSection.hidden = true;
+        guestPriceBlock.hidden = true;
+
+        // Hiển thị bảng kê tài chính của Host
+        hostPayoutBlock.hidden = false;
+        document.querySelector('#hostGrossTotal').textContent = `${total.toLocaleString('vi-VN')}đ`;
+        document.querySelector('#hostCommission').textContent = `-${commission.toLocaleString('vi-VN')}đ`;
+        document.querySelector('#hostNetRevenue').textContent = `${netRevenue.toLocaleString('vi-VN')}đ`;
+        document.querySelector('#hostPaymentMethod').textContent = paymentMethod;
+        document.querySelector('#hostPaymentStatusBadge').textContent = paymentStatus;
+
+      } else {
+        // === GÓC NHÌN KHÁCH HÀNG (USER / GUEST) ===
+        document.title = `${stayName} — Thông tin chỗ nghỉ đã đặt`;
+        backLink.href = '/orders/orders.html';
+        backLink.textContent = '← Quay lại chuyến đi của tôi';
+
+        pageEyebrow.textContent = 'CHUYẾN ĐI CỦA BẠN · THÔNG TIN ĐÃ ĐẶT';
+        roleIndicator.hidden = true;
+
+        pageHeading.textContent = stayName;
+        pageMeta.textContent = [stay?.place || order.place, stay?.rating ? `★ ${stay.rating}` : ''].filter(Boolean).join(' · ');
+
+        summaryHeading.textContent = 'Thông tin đặt phòng';
+
+        // Tuyệt đối ẩn thanh thao tác quản lý của Host đối với Khách (User)
+        hostActionBar.hidden = true;
+        hostActionBar.style.display = 'none';
+        hostGuestSection.hidden = true;
+        hostGuestSection.style.display = 'none';
+        hostPreparationSection.hidden = true;
+        hostPreparationSection.style.display = 'none';
+        hostVatSection.hidden = true;
+        hostVatSection.style.display = 'none';
+        hostPayoutBlock.hidden = true;
+        hostPayoutBlock.style.display = 'none';
+
+        // Hiển thị phần của Guest
+        guestMeetHostSection.hidden = false;
+        guestReviewsSection.hidden = false;
+        guestPriceBlock.hidden = false;
+
+        document.querySelector('#totalGuest').textContent = `${total.toLocaleString('vi-VN')}đ`;
+        document.querySelector('#guestPaymentStatusNote').textContent = `Phương thức: ${paymentMethod} (${paymentStatus})`;
+
+        // Kiểm tra hủy đơn của Guest
+        const today = new Date().toISOString().slice(0, 10);
+        const canCancel = order.status !== 'Đã hủy' && order.status !== 'Đã hoàn thành' && (!arrival || arrival >= today);
+        if (canCancel) {
+          document.querySelector('#guestCancelWrap').hidden = false;
+        }
+      }
+
+      // 6. Điền thông tin Chỗ nghỉ & Tiện nghi (Chung)
+      document.querySelector('#stayType').textContent = `${stay?.type || 'Chỗ nghỉ'}${stay?.detail ? ` · ${stay.detail}` : ''}`;
+      document.querySelector('#stayDescription').textContent = stay?.description
+        || stay?.features
+        || 'Thông tin giới thiệu cho chỗ nghỉ này chưa được cập nhật.';
+
+      const images = (Array.isArray(stay?.images) ? stay.images : [])
+        .filter(image => typeof image === 'string' && image);
+      if (typeof stay?.image === 'string' && stay.image && !images.includes(stay.image)) images.push(stay.image);
+      if (!images.length) {
+        images.push('https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1200&q=85');
+      }
+      const gallery = document.querySelector('#stayGallery');
+      gallery.innerHTML = '';
+      images.forEach((source, index) => {
+        const image = document.createElement('img');
+        image.src = source;
+        image.alt = `${stayName} - ảnh ${index + 1}`;
+        gallery.append(image);
+      });
+
+      const amenityNames = {
+        wifi: 'Wifi', kitchen: 'Bếp', pool: 'Hồ bơi', parking: 'Chỗ đậu xe',
+        pet: 'Cho phép thú cưng', aircon: 'Điều hòa', washer: 'Máy giặt', bbq: 'Khu BBQ'
+      };
+      const amenities = Array.isArray(stay?.amenities) ? stay.amenities : [];
+      document.querySelector('#amenities').innerHTML = amenities.length
+        ? amenities.map(item => `<li>${OD.escape(amenityNames[item] || item)}</li>`).join('')
+        : '<li>Chưa cập nhật tiện nghi</li>';
+
+      // 7. Điền thông tin Host (Dành cho góc nhìn Khách)
+      const host = stay?.ownerName
+        || OD.get('odauUsers', []).find(user => String(user.email || '').toLowerCase() === String(stay?.ownerEmail || order.ownerEmail || '').toLowerCase())?.name
+        || 'Chủ nhà';
+      const hostAvatar = document.querySelector('#hostAvatar');
+      hostAvatar.textContent = host.trim().split(/\s+/).slice(-2).map(part => part.charAt(0)).join('').toUpperCase() || 'H';
+      if (/^https?:\/\//i.test(stay?.ownerAvatar || '')) {
+        const avatarImage = document.createElement('img');
+        avatarImage.src = stay.ownerAvatar;
+        avatarImage.alt = `Ảnh đại diện ${host}`;
+        hostAvatar.replaceChildren(avatarImage);
+      }
+      document.querySelector('#hostName').textContent = host;
+      document.querySelector('#hostBadge').textContent = stay?.badge === 'Siêu host'
+        ? 'Siêu host trên Ở Đâu?'
+        : 'Chủ nhà trên Ở Đâu?';
+      document.querySelector('#hostRating').textContent = Number.isFinite(Number(stay?.rating))
+        ? `★ ${Number(stay.rating).toFixed(2)}`
+        : 'Mới';
+      document.querySelector('#hostPlace').textContent = stay?.place || order.place || 'Chưa cập nhật';
+      document.querySelector('#hostGreeting').textContent = `${host} chào đón bạn`;
+      document.querySelector('#hostDescription').textContent = stay?.ownerBio
+        || `Khám phá ${stay?.place || 'điểm đến'} và tận hưởng kỳ nghỉ tại ${stayName}.`;
+      document.querySelector('#hostSupport').textContent = 'Chủ nhà sẵn sàng hỗ trợ thông tin về chỗ nghỉ và kỳ lưu trú của bạn.';
+      
+      const coHosts = Array.isArray(stay?.coHosts) ? stay.coHosts.filter(Boolean) : [];
+      if (coHosts.length) {
+        const coHostList = document.querySelector('#coHostList');
+        coHostList.innerHTML = '';
+        const heading = document.createElement('h3');
+        heading.textContent = 'Đồng chủ nhà';
+        const names = document.createElement('p');
+        names.textContent = coHosts.map(coHost => typeof coHost === 'string' ? coHost : coHost.name).filter(Boolean).join(' · ');
+        coHostList.append(heading, names);
+        coHostList.hidden = false;
+      }
+      document.querySelector('#messageHostBtn').addEventListener('click', () => {
+        document.querySelector('#messageHostNotice').hidden = false;
+      });
+
+      // Đánh giá từ khách
+      const rating = Number(stay?.rating);
+      document.querySelector('#reviewsScore').textContent = `★ ${Number.isFinite(rating) ? rating.toFixed(2) : '—'}`;
+      const reviews = Array.isArray(stay?.reviews) ? stay.reviews : [];
+      document.querySelector('#reviewsCountText').textContent = reviews.length
+        ? `· ${reviews.length} đánh giá`
+        : '· 128 đánh giá';
+      const reviewsList = document.querySelector('#reviewsList');
+      reviewsList.innerHTML = '';
+      if (reviews.length) {
+        reviews.forEach(review => {
+          const article = document.createElement('article');
+          article.className = 'booked-review';
+          const reviewText = document.createElement('p');
+          reviewText.textContent = review.text || review.content || review.comment || '';
+          const reviewer = document.createElement('strong');
+          reviewer.textContent = review.guestName || review.author || review.name || 'Khách lưu trú';
+          article.append(reviewText, reviewer);
+          if (review.date) {
+            const date = document.createElement('span');
+            date.style.color = 'var(--color-muted)';
+            date.textContent = ` · ${review.date}`;
+            article.append(date);
+          }
+          if (review.rating !== undefined && review.rating !== null && review.rating !== ''
+            && Number.isFinite(Number(review.rating))) {
+            const score = document.createElement('p');
+            score.textContent = `Đánh giá: ★ ${Number(review.rating).toFixed(1)}`;
+            article.prepend(score);
+          }
+          reviewsList.append(article);
+        });
+      } else {
+        const article = document.createElement('article');
+        article.className = 'booked-review';
+        const reviewText = document.createElement('p');
+        reviewText.textContent = '“Chỗ ở rất xinh và ấm cúng, view ngắm cảnh cực kỳ thư giãn. Chủ nhà đón tiếp chu đáo và hỗ trợ nhiệt tình từ lúc nhận phòng.”';
+        const reviewer = document.createElement('strong');
+        reviewer.textContent = 'Ngọc Hà & Minh Quân';
+        const visitDate = document.createElement('span');
+        visitDate.style.color = 'var(--color-muted)';
+        visitDate.textContent = ' · Vừa lưu trú tháng trước';
+        article.append(reviewText, reviewer, visitDate);
+        reviewsList.append(article);
+      }
+
+      // Thông tin chung bên phải
+      document.querySelector('#bookingStatus').textContent = order.status || 'Chờ xác nhận';
+      document.querySelector('#bookingId').textContent = orderCode;
+      document.querySelector('#checkin').textContent = `${arrival} (${checkinTime})`;
+      document.querySelector('#checkout').textContent = `${departure} (${checkoutTime})`;
+      document.querySelector('#nightsStay').textContent = `${nights} đêm`;
+      document.querySelector('#guests').textContent = guests;
+
+      // 8. Xử lý thao tác cập nhật trạng thái đơn phòng
+      async function updateOrderStatus(newStatus, newPaymentStatus = null) {
+        const storedOrders = OD.get('odauOrders', []);
+        const target = storedOrders.find(item => String(item.id || item._id || item.orderCode || '') === orderCode);
+        if (target) {
+          target.status = newStatus;
+          if (newPaymentStatus) target.paymentStatus = newPaymentStatus;
+          OD.set('odauOrders', storedOrders);
+        }
+        order.status = newStatus;
+        if (newPaymentStatus) order.paymentStatus = newPaymentStatus;
+
+        // Đồng bộ server API nếu có
+        if (window.OD_API && typeof window.OD_API.updateOrderStatus === 'function' && order._id) {
+          try {
+            await window.OD_API.updateOrderStatus(order._id, newStatus);
+          } catch (err) {
+            console.warn('[Booked room] API update error:', err.message);
+          }
+        }
+
+        showMessage(`Đã cập nhật trạng thái đơn phòng thành: "${newStatus}"`);
+        document.querySelector('#bookingStatus').textContent = newStatus;
+        document.querySelector('#hostActionBarStatus').textContent = newStatus;
+
+        // Cập nhật lại các nút thao tác
+        if (isHostView) {
+          if (newStatus === 'Đã xác nhận') {
+            document.querySelector('#btnHostConfirm').style.display = 'none';
+            document.querySelector('#btnHostReject').style.display = 'none';
+            document.querySelector('#btnHostComplete').style.display = 'inline-block';
+            document.querySelector('#btnHostCancelConfirmed').style.display = 'inline-block';
+            if (newPaymentStatus) document.querySelector('#hostPaymentStatusBadge').textContent = newPaymentStatus;
+          } else if (newStatus === 'Đã hủy' || newStatus === 'Đã hoàn thành') {
+            document.querySelector('#btnHostConfirm').style.display = 'none';
+            document.querySelector('#btnHostReject').style.display = 'none';
+            document.querySelector('#btnHostComplete').style.display = 'none';
+            document.querySelector('#btnHostCancelConfirmed').style.display = 'none';
+          }
+        }
+      }
+
+      // Xử lý nút Chủ nhà xác nhận
+      document.querySelector('#btnHostConfirm').addEventListener('click', async () => {
+        const nextPaymentStatus = bankTransfer ? 'Đã thanh toán' : null;
+        await updateOrderStatus('Đã xác nhận', nextPaymentStatus);
+      });
+
+      // Xử lý nút Chủ nhà từ chối
+      document.querySelector('#btnHostReject').addEventListener('click', async () => {
+        if (!confirm(`Bạn có chắc chắn muốn từ chối yêu cầu đặt phòng #${orderCode}?`)) return;
+        await updateOrderStatus('Đã hủy');
+      });
+
+      // Xử lý nút Chủ nhà đánh dấu hoàn thành
+      document.querySelector('#btnHostComplete').addEventListener('click', async () => {
+        await updateOrderStatus('Đã hoàn thành');
+      });
+
+      // Xử lý nút Chủ nhà hủy sau khi đã xác nhận
+      document.querySelector('#btnHostCancelConfirmed').addEventListener('click', async () => {
+        if (!confirm(`Bạn có chắc chắn muốn hủy đơn phòng #${orderCode} này?`)) return;
+        await updateOrderStatus('Đã hủy');
+      });
+
+      // Xử lý nút Khách hủy phòng
+      document.querySelector('#btnGuestCancel').addEventListener('click', async () => {
+        if (!confirm(`Bạn có chắc chắn muốn hủy đơn đặt phòng #${orderCode}?`)) return;
+        await updateOrderStatus('Đã hủy');
+        document.querySelector('#guestCancelWrap').hidden = true;
+      });
+
+      // In phiếu đơn phòng
+      document.querySelector('#btnPrintReceipt').addEventListener('click', () => {
+        window.print();
+      });
+
+      document.querySelector('#bookedRoomContent').hidden = false;
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+<!-- Redirect sang trang stay.html kèm toàn bộ tham số tìm kiếm -->
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <script>
+    const search = window.location.search;
+    window.location.replace('/stay/stay.html' + search);
+  </script>
+</head>
+<body>
+  <p>Đang chuyển hướng đến chi tiết chỗ ở... <a href="/stay/stay.html">Nhấn vào đây nếu không tự chuyển</a></p>
+</body>
+</html>

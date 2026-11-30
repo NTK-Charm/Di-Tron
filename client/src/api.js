@@ -1,0 +1,55 @@
+const API_BASE = '/api';
+
+export async function request(endpoint, options = {}) {
+  const headers = { 'Content-Type': 'application/json', ...options.headers };
+  const token = localStorage.getItem('odauToken');
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || 'Không thể xử lý yêu cầu. Vui lòng thử lại.');
+  }
+  return data;
+}
+
+export const api = {
+  getStays: (params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, value]) => value !== '' && value != null),
+    );
+    return request(`/stays${query.size ? `?${query}` : ''}`, { cache: 'no-store' });
+  },
+  getStay: id => request(`/stays/${encodeURIComponent(id)}`, { cache: 'no-store' }),
+  createStay: stay => request('/stays', { method: 'POST', body: JSON.stringify(stay) }),
+  updateStay: (id, updates) =>
+    request(`/stays/${id}`, { method: 'PUT', body: JSON.stringify(updates) }),
+  deleteStay: id => request(`/stays/${id}`, { method: 'DELETE' }),
+  getCategories: () => request('/categories'),
+  createCategory: category =>
+    request('/categories', { method: 'POST', body: JSON.stringify(category) }),
+  deleteCategory: id => request(`/categories/${id}`, { method: 'DELETE' }),
+  getOrders: (params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, value]) => value !== '' && value != null),
+    );
+    return request(`/orders${query.size ? `?${query}` : ''}`);
+  },
+  createOrder: order => request('/orders', { method: 'POST', body: JSON.stringify(order) }),
+  updateOrder: (id, status) =>
+    request(`/orders/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
+  deleteOrder: id => request(`/orders/${id}`, { method: 'DELETE' }),
+  login: credentials => request('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(credentials),
+  }),
+  register: user => request('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(user),
+  }),
+  updateProfile: profile => request('/auth/profile', {
+    method: 'PUT',
+    body: JSON.stringify(profile),
+  }),
+  getUsers: () => request('/auth/users'),
+};

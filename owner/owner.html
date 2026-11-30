@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cổng chủ nhà — Ở Đâu?</title>
+  <meta name="description" content="Quản lý chỗ nghỉ, lịch phòng, yêu cầu đặt phòng và doanh thu trong cổng chủ nhà demo của Ở Đâu?.">
+  <link rel="stylesheet" href="../theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    .owner-tabs {
+      display: flex;
+      gap: 8px;
+      overflow: auto;
+      margin: 22px 0;
+    }
+    .owner-tabs button {
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-muted);
+      padding: 11px 16px;
+      border-radius: var(--radius);
+      white-space: nowrap;
+    }
+    .owner-tabs button.active {
+      color: var(--color-primary-contrast);
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+    }
+    .owner-panel[hidden] {
+      display: none;
+    }
+    .owner-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      margin: 24px 0 16px;
+    }
+    .owner-toolbar h2 {
+      font-size: 24px;
+      margin: 0 0 5px;
+    }
+    .calendar-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .calendar-day {
+      min-height: 90px;
+      border: 1px solid var(--color-border);
+      border-radius: calc(var(--radius) * .65);
+      background: var(--color-surface);
+      padding: 10px;
+      color: var(--color-muted);
+      font-size: 12px;
+    }
+    .calendar-day strong {
+      display: block;
+      color: var(--color-text);
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+    .calendar-day.blocked {
+      background: var(--color-soft);
+      color: var(--color-primary);
+      border-color: var(--color-primary);
+    }
+    .calendar-day.booked {
+      background: var(--color-promo-bg);
+      color: var(--color-primary);
+    }
+    a.calendar-day.booked {
+      display: block;
+      text-decoration: none;
+    }
+    a.calendar-day.booked:hover {
+      border-color: var(--color-primary);
+      box-shadow: 0 4px 12px var(--color-shadow);
+    }
+    .calendar-weekday {
+      padding: 8px;
+      text-align: center;
+      color: var(--color-muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .owner-calendar-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .owner-calendar-toolbar label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--color-muted);
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .owner-calendar-toolbar select,
+    .owner-calendar-toolbar button {
+      min-height: 38px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+      color: var(--color-text);
+      padding: 6px 10px;
+    }
+    .owner-calendar-toolbar button {
+      width: 38px;
+      padding: 0;
+      font-size: 20px;
+    }
+    .owner-form {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .owner-form .full {
+      grid-column: 1/-1;
+    }
+    .inline-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .small-action {
+      border: 0;
+      background: transparent;
+      color: var(--color-primary);
+      font-weight: 700;
+      padding: 5px;
+    }
+    .small-action.danger {
+      color: var(--color-danger);
+    }
+    .image-drop-zone {
+      border: 2px dashed #d1d5db;
+      border-radius: 12px;
+      padding: 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.2s;
+      background: #f9fafb;
+    }
+    .image-drop-zone:hover, .image-drop-zone.dragover {
+      border-color: #3b82f6;
+      background: #eff6ff;
+    }
+    .image-thumb {
+      position: relative;
+      border-radius: 8px;
+      overflow: hidden;
+      aspect-ratio: 1;
+      background: #f3f4f6;
+      border: 1px solid #e5e7eb;
+    }
+    .image-thumb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .image-thumb .remove-img {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 22px;
+      height: 22px;
+      background: rgba(0,0,0,0.6);
+      color: #fff;
+      border: 0;
+      border-radius: 50%;
+      font-size: 12px;
+      line-height: 22px;
+      text-align: center;
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.2s;
+    }
+    .image-thumb .remove-img:hover {
+      background: rgba(220,38,38,0.9);
+    }
+    @media(max-width:700px) {
+      .owner-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+      .calendar-day {
+        min-height: 70px;
+        padding: 6px;
+      }
+    }
+    @media(max-width:520px) {
+      .owner-form {
+        grid-template-columns: 1fr;
+      }
+      .owner-form .full {
+        grid-column: auto;
+      }
+      .calendar-grid {
+        gap: 4px;
+      }
+      .calendar-day {
+        font-size: 10px;
+        min-height: 62px;
+      }
+    }
+  </style>
+  <script src="../api.js"></script>
+  <script src="../site.js"></script>
+  <script src="../components/site-layout.js"></script>
+</head>
+
+<body>
+  <site-header mode="owner"></site-header>
+  <main class="container">
+    <section class="page-top">
+      <div class="eyebrow" style="color:var(--color-primary)">Cổng đối tác</div>
+      <h1>Quản lý chỗ nghỉ của bạn</h1>
+      <p>Quản lý danh sách, lịch phòng và yêu cầu đặt phòng tại một nơi.</p>
+    </section>
+
+    <div class="notice" style="margin-bottom:18px">Bản demo: dữ liệu lưu trong trình duyệt này. Đây chưa phải tài khoản chủ nhà được xác thực; không dùng để quản lý đặt phòng hoặc tài chính thật.</div>
+    
+    <section class="admin-stats">
+      <div class="stat-card"><span>Chỗ nghỉ của tôi</span><strong id="propertyCount">3</strong>
+        <p style="color:var(--color-muted);font-size:12px;margin:6px 0 0">Đang hiển thị trong demo</p>
+      </div>
+      <div class="stat-card"><span>Đơn chờ xác nhận</span><strong id="pendingCount">2</strong>
+        <p style="color:var(--color-muted);font-size:12px;margin:6px 0 0">Cần xem xét</p>
+      </div>
+      <div class="stat-card"><span>Đơn đã xác nhận</span><strong id="confirmedCount">0</strong>
+        <p style="color:var(--color-muted);font-size:12px;margin:6px 0 0">Tổng trên thiết bị</p>
+      </div>
+      <div class="stat-card"><span>Doanh thu đã đặt</span><strong id="revenueCount">15.600.000đ</strong>
+        <p style="color:var(--color-muted);font-size:12px;margin:6px 0 0">Ước tính, chưa trừ hoa hồng</p>
+      </div>
+    </section>
+
+    <!-- Các Tab Điều Hướng -->
+    <div class="owner-tabs" role="tablist" aria-label="Khu vực chủ nhà">
+      <button class="active" data-panel="properties" type="button">Chỗ nghỉ</button>
+      <button data-panel="calendar" type="button">Lịch phòng</button>
+      <button data-panel="reservations" type="button">Đặt phòng</button>
+      <button data-panel="earnings" type="button">Doanh thu</button>
+    </div>
+
+    <!-- Panel 1: Chỗ nghỉ -->
+    <section id="properties" class="owner-panel">
+      <div class="owner-toolbar">
+        <div>
+          <h2>Danh sách chỗ nghỉ</h2>
+          <p style="color:var(--color-muted);margin:0">Thêm và cập nhật thông tin cơ bản của chỗ nghỉ demo.</p>
+        </div>
+        <button id="addPropertyBtn" class="btn" type="button">＋ Thêm chỗ nghỉ</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Hình ảnh</th>
+              <th>Tên</th>
+              <th>Loại</th>
+              <th>Địa điểm</th>
+              <th>Giá/đêm</th>
+              <th>Trạng thái</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="propertyRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Panel 2: Lịch phòng -->
+    <section id="calendar" class="owner-panel" hidden>
+      <div class="owner-toolbar">
+        <div>
+          <h2>Lịch phòng tháng này</h2>
+          <p style="color:var(--color-muted);margin:0">Chọn chỗ nghỉ rồi nhấn ngày để khóa/mở ngày trong lịch demo.</p>
+        </div>
+        <label class="form-field">Chỗ nghỉ
+          <select id="calendarProperty" style="border:1px solid var(--color-border);padding:11px;border-radius:var(--radius);background:var(--color-surface);color:var(--color-text)"></select>
+        </label>
+      </div>
+      <div class="panel">
+        <div class="owner-calendar-toolbar">
+          <button id="calendarPreviousMonth" type="button" aria-label="Tháng trước">‹</button>
+          <label>Tháng
+            <select id="calendarMonth" aria-label="Chọn tháng"></select>
+          </label>
+          <label>Năm
+            <select id="calendarYear" aria-label="Chọn năm"></select>
+          </label>
+          <button id="calendarNextMonth" type="button" aria-label="Tháng sau">›</button>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+        <p style="color:var(--color-muted);font-size:12px;margin:14px 0 0">Màu xanh nhạt: ngày khóa thủ công. Màu xanh đậm: có đơn đặt phòng demo.</p>
+      </div>
+    </section>
+
+    <!-- Panel 3: Đặt phòng -->
+    <section id="reservations" class="owner-panel" hidden>
+      <div class="owner-toolbar">
+        <div>
+          <h2>Yêu cầu đặt phòng</h2>
+          <p style="color:var(--color-muted);margin:0">Xác nhận hoặc từ chối yêu cầu trên thiết bị này.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã đơn</th>
+              <th>Khách</th>
+              <th>Chỗ nghỉ</th>
+              <th>Lưu trú</th>
+              <th>Tổng tiền</th>
+              <th>Trạng thái</th>
+              <th>Phương thức thanh toán</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="reservationRows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Panel 4: Doanh thu -->
+    <section id="earnings" class="owner-panel" hidden>
+      <div class="owner-toolbar">
+        <div>
+          <h2>Tổng quan doanh thu</h2>
+          <p style="color:var(--color-muted);margin:0">Ước tính từ đơn chưa hủy trong dữ liệu demo hiện tại.</p>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="summary-line"><span>Tổng giá trị đơn không bị hủy</span><strong id="grossRevenue">15.600.000đ</strong></div>
+        <div class="summary-line"><span>Hoa hồng sàn (mô phỏng 10%)</span><strong id="commissionRevenue">1.560.000đ</strong></div>
+        <div class="summary-line total"><span>Ước tính sau hoa hồng</span><strong id="netRevenue">14.040.000đ</strong></div>
+        <p style="color:var(--color-muted);font-size:12px;margin:14px 0 0">Không phải báo cáo kế toán; đơn được lưu cục bộ và không đồng bộ với chủ nhà khác.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Popup Thêm Chỗ Nghỉ -->
+  <dialog id="addPropertyDialog" class="p-0 bg-white rounded-2xl shadow-2xl border-0 overflow-hidden" style="width: 100%; max-width: 480px; backdrop-filter: blur(4px);">
+    <form method="dialog" id="addPropertyForm" class="p-6" style="max-height:90vh;overflow-y:auto">
+      <div class="flex justify-between items-center pb-4 mb-4 border-b border-gray-100">
+        <div>
+          <h2 class="text-xl font-bold text-gray-900 m-0">Thêm chỗ nghỉ mới</h2>
+          <p class="text-xs text-gray-500 mt-0.5">Điền thông tin cơ bản cho chỗ nghỉ của bạn</p>
+        </div>
+        <button type="button" id="cancelAddPropertyTop" class="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100 transition" style="border:0; background:transparent; font-size:18px; cursor:pointer;">✕</button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Tên chỗ nghỉ <span class="text-red-500">*</span></label>
+          <input type="text" name="name" placeholder="Ví dụ: Căn hộ Cozy Đà Lạt" class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition" required />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-1">Loại chỗ nghỉ <span class="text-red-500">*</span></label>
+            <input type="text" name="type" placeholder="Homestay, Villa..." class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition" value="Homestay" required />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-1">Địa điểm <span class="text-red-500">*</span></label>
+            <input type="text" name="place" placeholder="Đà Lạt, Hội An..." class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition" required />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Giá mỗi đêm (VNĐ) <span class="text-red-500">*</span></label>
+          <input type="number" name="price" placeholder="1000000" class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition" value="1000000" min="1000" required />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <label class="block text-sm font-semibold text-gray-700">Số khách tối đa
+            <input type="number" name="maxGuests" min="1" max="100" value="2" required class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm">
+          </label>
+          <label class="block text-sm font-semibold text-gray-700">Giường đơn
+            <input type="number" name="singleBeds" min="0" max="100" value="1" required class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm">
+          </label>
+          <label class="block text-sm font-semibold text-gray-700">Giường đôi
+            <input type="number" name="doubleBeds" min="0" max="100" value="0" required class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm">
+          </label>
+        </div>
+
+        <fieldset>
+          <legend class="block text-sm font-semibold text-gray-700 mb-2">Tiện nghi</legend>
+          <div class="grid grid-cols-2 gap-2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <label><input type="checkbox" name="amenities" value="wifi"> Wifi</label>
+            <label><input type="checkbox" name="amenities" value="kitchen"> Bếp</label>
+            <label><input type="checkbox" name="amenities" value="pool"> Hồ bơi</label>
+            <label><input type="checkbox" name="amenities" value="parking"> Chỗ đậu xe</label>
+            <label><input type="checkbox" name="amenities" value="pet"> Cho phép thú cưng</label>
+            <label><input type="checkbox" name="amenities" value="aircon"> Điều hòa</label>
+            <label><input type="checkbox" name="amenities" value="washer"> Máy giặt</label>
+            <label><input type="checkbox" name="amenities" value="bbq"> Khu BBQ</label>
+          </div>
+        </fieldset>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Hình ảnh giới thiệu <span style="font-weight:400; color:#9ca3af;">(tối đa 5 ảnh)</span></label>
+          <div class="image-drop-zone" id="addImageDropZone">
+            <input type="file" accept="image/*" id="addImageInput" multiple style="display: none;" />
+            <div id="addImagePlaceholder">
+              <div style="font-size: 28px; margin-bottom: 4px;">📷</div>
+              <p style="margin: 0; font-size: 13px; color: #4b5563; font-weight: 500;">Nhấn để chọn hoặc kéo thả ảnh vào đây</p>
+              <p style="margin: 2px 0 0; font-size: 11px; color: #9ca3af;">Hỗ trợ PNG, JPG, WEBP</p>
+            </div>
+          </div>
+          <div id="addImageGallery" style="display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:8px;"></div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+            <p id="addImageCount" style="margin:0; font-size:11px; color:#6b7280; display:none;">Đã chọn: <strong id="addImageCountNum">0</strong>/5 ảnh</p>
+            <p style="margin:0; font-size:11px; color:#9ca3af; margin-left:auto;">Ảnh đầu tiên sẽ là ảnh đại diện</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100" style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px; padding-top:16px;">
+        <button type="button" id="cancelAddProperty" class="px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition" style="border:1px solid #d1d5db; background:#fff; padding:8px 16px; border-radius:8px; cursor:pointer;">Hủy</button>
+        <button type="submit" class="px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-sm transition" style="background:#2563eb; color:#fff; border:0; padding:8px 18px; border-radius:8px; cursor:pointer;">Lưu chỗ nghỉ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Popup Sửa Chỗ Nghỉ -->
+  <dialog id="editPropertyDialog" class="p-0 bg-white rounded-2xl shadow-2xl border-0 overflow-hidden" style="width: 100%; max-width: 480px; backdrop-filter: blur(4px);">
+    <form method="dialog" id="editPropertyForm" class="p-6" style="max-height:90vh;overflow-y:auto">
+      <input type="hidden" name="index" id="editIndex">
+      <div class="flex justify-between items-center pb-4 mb-4 border-b border-gray-100">
+        <div>
+          <h2 class="text-xl font-bold text-gray-900 m-0">Sửa chỗ nghỉ</h2>
+          <p class="text-xs text-gray-500 mt-0.5">Cập nhật thông tin chỗ nghỉ</p>
+        </div>
+        <button type="button" id="cancelEditPropertyTop" class="text-gray-400 hover:text-gray-600 p-1 rounded-full hover:bg-gray-100 transition" style="border:0; background:transparent; font-size:18px; cursor:pointer;">✕</button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Tên chỗ nghỉ <span class="text-red-500">*</span></label>
+          <input type="text" name="name" id="editName" placeholder="Tên chỗ nghỉ" class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition" required />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-1">Loại chỗ nghỉ <span class="text-red-500">*</span></label>
+            <input type="text" name="type" id="editType" placeholder="Homestay, Villa..." class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition" required />
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-1">Địa điểm <span class="text-red-500">*</span></label>
+            <input type="text" name="place" id="editPlace" placeholder="Đà Lạt, Hội An..." class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition" required />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Giá mỗi đêm (VNĐ) <span class="text-red-500">*</span></label>
+          <input type="number" name="price" id="editPrice" placeholder="1000000" class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 transition" min="1000" required />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <label class="block text-sm font-semibold text-gray-700">Số khách tối đa
+            <input type="number" name="maxGuests" id="editMaxGuests" min="1" max="100" required class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm">
+          </label>
+          <label class="block text-sm font-semibold text-gray-700">Giường đơn
+            <input type="number" name="singleBeds" id="editSingleBeds" min="0" max="100" required class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm">
+          </label>
+          <label class="block text-sm font-semibold text-gray-700">Giường đôi
+            <input type="number" name="doubleBeds" id="editDoubleBeds" min="0" max="100" required class="w-full border border-gray-300 rounded-lg px-3.5 py-2.5 text-sm">
+          </label>
+        </div>
+
+        <fieldset>
+          <legend class="block text-sm font-semibold text-gray-700 mb-2">Tiện nghi</legend>
+          <div class="grid grid-cols-2 gap-2" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <label><input type="checkbox" name="amenities" value="wifi"> Wifi</label>
+            <label><input type="checkbox" name="amenities" value="kitchen"> Bếp</label>
+            <label><input type="checkbox" name="amenities" value="pool"> Hồ bơi</label>
+            <label><input type="checkbox" name="amenities" value="parking"> Chỗ đậu xe</label>
+            <label><input type="checkbox" name="amenities" value="pet"> Cho phép thú cưng</label>
+            <label><input type="checkbox" name="amenities" value="aircon"> Điều hòa</label>
+            <label><input type="checkbox" name="amenities" value="washer"> Máy giặt</label>
+            <label><input type="checkbox" name="amenities" value="bbq"> Khu BBQ</label>
+          </div>
+        </fieldset>
+
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Hình ảnh giới thiệu <span style="font-weight:400; color:#9ca3af;">(tối đa 5 ảnh)</span></label>
+          <div class="image-drop-zone" id="editImageDropZone">
+            <input type="file" accept="image/*" id="editImageInput" multiple style="display: none;" />
+            <div id="editImagePlaceholder">
+              <div style="font-size: 28px; margin-bottom: 4px;">📷</div>
+              <p style="margin: 0; font-size: 13px; color: #4b5563; font-weight: 500;">Nhấn để chọn hoặc kéo thả ảnh vào đây</p>
+              <p style="margin: 2px 0 0; font-size: 11px; color: #9ca3af;">Hỗ trợ PNG, JPG, WEBP</p>
+            </div>
+          </div>
+          <div id="editImageGallery" style="display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-top:8px;"></div>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+            <p id="editImageCount" style="margin:0; font-size:11px; color:#6b7280; display:none;">Đã chọn: <strong id="editImageCountNum">0</strong>/5 ảnh</p>
+            <p style="margin:0; font-size:11px; color:#9ca3af; margin-left:auto;">Ảnh đầu tiên sẽ là ảnh đại diện</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100" style="display:flex; justify-content:flex-end; gap:10px; margin-top:20px; padding-top:16px;">
+        <button type="button" id="cancelEditProperty" class="px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition" style="border:1px solid #d1d5db; background:#fff; padding:8px 16px; border-radius:8px; cursor:pointer;">Hủy</button>
+        <button type="submit" class="px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-sm transition" style="background:#2563eb; color:#fff; border:0; padding:8px 18px; border-radius:8px; cursor:pointer;">Lưu thay đổi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Popup Xác Nhận Xóa Chỗ Nghỉ -->
+  <dialog id="deletePropertyDialog" class="p-0 bg-white rounded-2xl shadow-2xl border-0 overflow-hidden" style="width: 100%; max-width: 400px; backdrop-filter: blur(4px);">
+    <form method="dialog" id="deletePropertyForm" class="p-6 text-center">
+      <input type="hidden" name="index" id="deleteIndex">
+      <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 text-red-600 mb-4" style="margin: 0 auto 16px auto; width: 48px; height: 48px; border-radius: 50%; background: #fee2e2; color: #dc2626; display: flex; align-items: center; justify-content: center; font-size: 22px;">
+        ⚠️
+      </div>
+      <h2 class="text-xl font-bold text-gray-900 m-0 mb-1">Xóa chỗ nghỉ?</h2>
+      <p class="text-sm text-gray-500 mb-6" id="deletePropertyMsg">Bạn có chắc chắn muốn xóa chỗ nghỉ này khỏi dữ liệu demo không?</p>
+      <div class="flex justify-center gap-3" style="display: flex; justify-content: center; gap: 10px;">
+        <button type="button" id="cancelDeleteProperty" class="px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-50 transition" style="border:1px solid #d1d5db; background:#fff; padding:8px 16px; border-radius:8px; cursor:pointer; flex: 1;">Hủy</button>
+        <button type="submit" class="px-4 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 shadow-sm transition" style="background:#dc2626; color:#fff; border:0; padding:8px 16px; border-radius:8px; cursor:pointer; flex: 1;">Xóa bỏ</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Popup Xem Chi Tiết Đơn Đặt Phòng (Dành cho Chủ Nhà) -->
+  <dialog id="orderDetailDialog" class="p-0 bg-white rounded-2xl shadow-2xl border-0 overflow-hidden" style="width: 100%; max-width: 600px; backdrop-filter: blur(4px);">
+    <div class="p-6" style="max-height:90vh;overflow-y:auto">
+      <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #f3f4f6; padding-bottom:12px; margin-bottom:14px;">
+        <div>
+          <span style="font-size:11px; font-weight:700; color:#0369a1; background:#e0f2fe; padding:2px 8px; border-radius:999px; text-transform:uppercase;">Cổng Chủ Nhà · Chi tiết đơn</span>
+          <h2 id="modalOrderCode" style="margin:4px 0 0; font-size:18px; font-weight:800; color:#111827;">Mã đơn: #OD...</h2>
+        </div>
+        <button type="button" id="closeOrderDetailTop" style="border:0; background:transparent; font-size:18px; cursor:pointer; color:#9ca3af; padding:4px 8px;">✕</button>
+      </div>
+
+      <div id="modalOrderBody"></div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-top:20px; padding-top:14px; border-top:1px solid #f3f4f6; flex-wrap:wrap;">
+        <div id="modalActionButtons" style="display:flex; gap:8px;"></div>
+        <div style="display:flex; gap:8px;">
+          <a id="modalFullPageLink" href="#" class="btn btn-outline" style="font-size:13px; text-decoration:none; padding:7px 12px; border-radius:8px;">Mở trang đầy đủ ↗</a>
+          <button type="button" id="closeOrderDetailBottom" class="btn" style="background:#f3f4f6; color:#374151; border:0; font-size:13px; padding:7px 14px; border-radius:8px; cursor:pointer;">Đóng</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <footer class="site-footer" style="margin-top:45px">
+    <div class="container footer-inner">
+      <a class="brand" href="/index.html"><span class="brand-mark">⌂</span> ở đâu?</a>
+      <span>© 2025 Ở Đâu? · Cổng chủ nhà demo</span>
+      <div class="footer-links">
+        <a href="/admin/admin.html">Quản trị hệ thống</a>
+        <a href="/search/search.html">Marketplace</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // --- Quản lý tải lên nhiều hình ảnh (Tối đa 5 hình) ---
+    function initImageUploader(prefix) {
+      const dropZone = document.getElementById(prefix + 'ImageDropZone');
+      const input = document.getElementById(prefix + 'ImageInput');
+      const placeholder = document.getElementById(prefix + 'ImagePlaceholder');
+      const gallery = document.getElementById(prefix + 'ImageGallery');
+      const countBox = document.getElementById(prefix + 'ImageCount');
+      const countNum = document.getElementById(prefix + 'ImageCountNum');
+      let images = []; // Mảng chứa chuỗi Base64
+
+      dropZone.addEventListener('click', () => {
+        if (images.length < 5) input.click();
+      });
+
+      dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = '#3b82f6';
+        dropZone.style.background = '#eff6ff';
+      });
+
+      dropZone.addEventListener('dragleave', () => {
+        dropZone.style.borderColor = '#d1d5db';
+        dropZone.style.background = '#f9fafb';
+      });
+
+      dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = '#d1d5db';
+        dropZone.style.background = '#f9fafb';
+        handleFiles(e.dataTransfer.files);
+      });
+
+      input.addEventListener('change', () => {
+        handleFiles(input.files);
+        input.value = '';
+      });
+
+      function handleFiles(fileList) {
+        const remaining = 5 - images.length;
+        if (remaining <= 0) {
+          alert('Chỉ được tải lên tối đa 5 hình ảnh!');
+          return;
+        }
+        const files = Array.from(fileList).filter(f => f.type.startsWith('image/')).slice(0, remaining);
+        
+        let loadedCount = 0;
+        files.forEach(file => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            images.push(e.target.result);
+            loadedCount++;
+            if (loadedCount === files.length) render();
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function render() {
+        gallery.innerHTML = images.map((src, idx) => `
+          <div class="image-thumb">
+            <img src="${src}" alt="Ảnh ${idx + 1}" />
+            <button type="button" class="remove-img" data-index="${idx}" title="Xóa ảnh">✕</button>
+          </div>
+        `).join('');
+
+        if (images.length > 0) {
+          countBox.style.display = 'block';
+          countNum.textContent = images.length;
+        } else {
+          countBox.style.display = 'none';
+        }
+
+        if (images.length >= 5) {
+          placeholder.innerHTML = '<p style="margin:0; font-size:12px; color:#dc2626; font-weight:500;">Đã đạt tối đa 5 ảnh</p>';
+        } else {
+          placeholder.innerHTML = `
+            <div style="font-size: 28px; margin-bottom: 4px;">📷</div>
+            <p style="margin: 0; font-size: 13px; color: #4b5563; font-weight: 500;">Nhấn để chọn hoặc kéo thả ảnh vào đây</p>
+            <p style="margin: 2px 0 0; font-size: 11px; color: #9ca3af;">Hỗ trợ PNG, JPG, WEBP</p>
+          `;
+        }
+
+        gallery.querySelectorAll('.remove-img').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const idx = Number(btn.dataset.index);
+            images.splice(idx, 1);
+            render();
+          });
+        });
+      }
+
+      return {
+        getImages: () => [...images],
+        setImages: (arr) => {
+          images = Array.isArray(arr) ? [...arr] : (arr ? [arr] : []);
+          render();
+        },
+        reset: () => {
+          images = [];
+          render();
+        }
+      };
+    }
+
+    const addUploader = initImageUploader('add');
+    const editUploader = initImageUploader('edit');
+
+    const ownerAccount = OD.currentUser();
+    if (!ownerAccount || ownerAccount.role !== 'owner') {
+      document.querySelector('main').innerHTML = `
+        <section class="auth-wrap">
+          <div class="panel" style="text-align:center">
+            <div class="eyebrow" style="color:var(--color-primary)">Khu vực dành cho chủ nhà</div>
+            <h1 style="font-size:32px;margin:10px 0">Bạn cần tài khoản chủ nhà</h1>
+            <p style="color:var(--color-muted);line-height:1.7">${ownerAccount ? 'Tài khoản hiện tại là tài khoản khách và chưa được cấp quyền vào cổng chủ nhà.' : 'Vui lòng đăng nhập bằng tài khoản chủ nhà hoặc tạo tài khoản chủ nhà để tiếp tục.'}</p>
+            <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px">
+              <a class="btn" href="/account/account.html?tab=login">Đăng nhập</a>
+              <a class="btn btn-outline" href="/account/account.html?tab=register">Tạo tài khoản chủ nhà</a>
+            </div>
+            <p style="font-size:12px;color:var(--color-muted);margin:18px 0 0">Đây là giới hạn giao diện cho bản demo lưu dữ liệu trên thiết bị này, chưa phải phân quyền bảo mật phía máy chủ.</p>
+          </div>
+        </section>
+      `;
+    } else {
+      const defaultProperties = [
+        { name: 'Nhà bên rừng thông', type: 'Homestay', place: 'Đà Lạt', price: 1250000, status: 'Đang hiển thị', images: [] },
+        { name: 'Villa nhỏ bên sông', type: 'Villa', place: 'Hội An', price: 2100000, status: 'Đang hiển thị', images: [] },
+        { name: 'Căn hộ hướng biển', type: 'Căn hộ', place: 'Đà Nẵng', price: 890000, status: 'Đang hiển thị', images: [] }
+      ];
+
+      const ownerEmail = ownerAccount.email.trim().toLowerCase();
+      let properties = OD.get('odauAdminStays', defaultProperties)
+        .filter(property => String(property.ownerEmail || '').trim().toLowerCase() === ownerEmail);
+      
+      const blockedDates = OD.get('odauOwnerBlockedDates', {});
+      const calendarViewDate = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+      const esc = value => OD.escape(value);
+      const money = value => `${Number(value || 0).toLocaleString('vi-VN')}đ`;
+      const amenityNames = {
+        wifi: 'Wifi',
+        kitchen: 'Bếp',
+        pool: 'Hồ bơi',
+        parking: 'Chỗ đậu xe',
+        pet: 'Cho phép thú cưng',
+        aircon: 'Điều hòa',
+        washer: 'Máy giặt',
+        bbq: 'Khu BBQ'
+      };
+      
+      const allOrders = () => OD.get('odauOrders', []).filter(order => {
+        const ownedNames = new Set(properties.map(property => property.name));
+        if (order.ownerEmail) return String(order.ownerEmail).trim().toLowerCase() === ownerEmail;
+        return ownedNames.has(order.stay);
+      });
+
+      function saveProperties() {
+        const sharedProperties = OD.get('odauAdminStays', defaultProperties);
+        const otherOwners = sharedProperties.filter(property => String(property.ownerEmail || '').trim().toLowerCase() !== ownerEmail);
+        OD.set('odauAdminStays', [...otherOwners, ...properties]);
+      }
+
+      function refreshStats() {
+        const orders = allOrders();
+        const active = orders.filter(order => order.status !== 'Đã hủy');
+        document.querySelector('#propertyCount').textContent = properties.filter(item => item.status !== 'Đang ẩn').length;
+        document.querySelector('#pendingCount').textContent = orders.filter(order => order.status === 'Chờ xác nhận').length;
+        document.querySelector('#confirmedCount').textContent = orders.filter(order => order.status === 'Đã xác nhận').length;
+        const gross = active.reduce((sum, order) => sum + Number(order.total || 0), 0);
+        document.querySelector('#revenueCount').textContent = money(gross);
+        document.querySelector('#grossRevenue').textContent = money(gross);
+        document.querySelector('#commissionRevenue').textContent = money(gross * .1);
+        document.querySelector('#netRevenue').textContent = money(gross * .9);
+      }
+
+      function bookedRoomUrl(order) {
+        return `/stay/booked-room.html?${new URLSearchParams({
+          order: String(order.id || order._id || ''),
+          returnTo: 'owner'
+        }).toString()}`;
+      }
+
+      function renderProperties() {
+        document.querySelector('#propertyRows').innerHTML = properties.length ? properties.map((property, index) => {
+          // Hỗ trợ cả trường hợp dữ liệu cũ lưu thuộc tính 'image' đơn lẻ hoặc mảng 'images'
+          const imgList = property.images && property.images.length > 0 ? property.images : (property.image ? [property.image] : []);
+          const firstImg = imgList[0];
+          const singleBeds = Number(property.singleBeds) || 0;
+          const doubleBeds = Number(property.doubleBeds) || Number(property.beds) || 0;
+          const bedDetails = [
+            singleBeds ? `${singleBeds} giường đơn` : '',
+            doubleBeds ? `${doubleBeds} giường đôi` : ''
+          ].filter(Boolean).join(' · ');
+          const details = `${Number(property.maxGuests) || 2} khách${bedDetails ? ` · ${bedDetails}` : ''}`;
+          const amenities = (Array.isArray(property.amenities) ? property.amenities : [])
+            .map(amenity => amenityNames[amenity])
+            .filter(Boolean);
+          
+          return `
+            <tr>
+              <td>
+                ${firstImg ? `<img src="${firstImg}" alt="" style="width:48px; height:48px; object-fit:cover; border-radius:6px; border:1px solid #e5e7eb;" />` : `<div style="width:48px; height:48px; background:#f3f4f6; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:11px; color:#9ca3af; border:1px solid #e5e7eb;">Không ảnh</div>`}
+              </td>
+              <td><strong>${esc(property.name)}</strong><p style="font-size:11px;color:var(--color-muted);margin:4px 0 0">${esc(details)}${amenities.length ? ` · ${esc(amenities.join(', '))}` : ''}</p></td>
+              <td>${esc(property.type)}</td>
+              <td>${esc(property.place)}</td>
+              <td>${money(property.price)}</td>
+              <td><span class="status">${esc(property.status || 'Đang hiển thị')}</span></td>
+              <td>
+                <div class="inline-actions">
+                  <button class="small-action edit-property" data-index="${index}" type="button">Sửa</button>
+                  <button class="small-action toggle-property" data-index="${index}" type="button">${property.status === 'Đang ẩn' ? 'Hiện' : 'Ẩn'}</button>
+                  <button class="small-action danger delete-property" data-index="${index}" type="button">Xóa</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('') : '<tr><td colspan="7">Chưa có chỗ nghỉ nào. Thêm chỗ nghỉ để bắt đầu.</td></tr>';
+        
+        saveProperties();
+        renderCalendarChoices();
+        refreshStats();
+      }
+
+      function renderCalendarChoices() {
+        const select = document.querySelector('#calendarProperty');
+        const previous = select.value;
+        select.innerHTML = properties.map(property => `<option value="${esc(property.name)}">${esc(property.name)}</option>`).join('') || '<option value="">Chưa có chỗ nghỉ</option>';
+        if (properties.some(property => property.name === previous)) select.value = previous;
+        renderCalendar();
+      }
+
+      function renderCalendar() {
+        const grid = document.querySelector('#calendarGrid');
+        const weekdays = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+        const year = calendarViewDate.getFullYear();
+        const month = calendarViewDate.getMonth();
+        const monthSelect = document.querySelector('#calendarMonth');
+        const yearSelect = document.querySelector('#calendarYear');
+        monthSelect.innerHTML = Array.from({ length: 12 }, (_, monthIndex) => {
+          const label = new Intl.DateTimeFormat('vi-VN', { month: 'long' }).format(new Date(year, monthIndex, 1));
+          return `<option value="${monthIndex}" ${monthIndex === month ? 'selected' : ''}>${label}</option>`;
+        }).join('');
+        const currentYear = new Date().getFullYear();
+        const firstYear = currentYear - 5;
+        const lastYear = currentYear + 10;
+        yearSelect.innerHTML = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => {
+          const optionYear = firstYear + index;
+          return `<option value="${optionYear}" ${optionYear === year ? 'selected' : ''}>${optionYear}</option>`;
+        }).join('');
+        document.querySelector('#calendarPreviousMonth').disabled = year === firstYear && month === 0;
+        document.querySelector('#calendarNextMonth').disabled = year === lastYear && month === 11;
+
+        const firstDay = new Date(year, month, 1).getDay();
+        const days = new Date(year, month + 1, 0).getDate();
+        const selected = document.querySelector('#calendarProperty').value;
+        const key = `${ownerEmail}:${selected}`;
+        const busyDates = new Map();
+
+        allOrders().filter(order => (order.stay || order.stayName) === selected
+          && !['Đã hủy', 'cancelled'].includes(order.status)).forEach(order => {
+          const arrival = order.arrival || order.checkin;
+          const departure = order.departure || order.checkout;
+          if (!arrival || !departure) return;
+          const current = new Date(`${arrival}T00:00:00`);
+          const last = new Date(`${departure}T00:00:00`);
+          while (current < last) {
+            const date = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(current.getDate()).padStart(2, '0')}`;
+            if (!busyDates.has(date)) busyDates.set(date, order);
+            current.setDate(current.getDate() + 1);
+          }
+        });
+
+        const cells = weekdays.map(day => `<div class="calendar-weekday">${day}</div>`);
+        for (let blank = 0; blank < firstDay; blank += 1) cells.push('<div></div>');
+        
+        for (let day = 1; day <= days; day += 1) {
+          const dateKey = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          const blocked = (blockedDates[key] || []).includes(dateKey);
+          const booking = busyDates.get(dateKey);
+          const booked = Boolean(booking);
+          const content = `<strong>${day}</strong>${booked ? 'Đã đặt · Xem phòng' : blocked ? 'Đã khóa' : 'Còn trống'}`;
+          cells.push(booked
+            ? `<a class="calendar-day booked" href="${esc(bookedRoomUrl(booking))}" aria-label="Xem chỗ nghỉ đã đặt ngày ${dateKey}">${content}</a>`
+            : `<button class="calendar-day ${blocked ? 'blocked' : ''}" data-date="${dateKey}" type="button">${content}</button>`);
+        }
+        grid.innerHTML = cells.join('');
+      }
+
+      function renderReservations() {
+        const orders = allOrders();
+        document.querySelector('#reservationRows').innerHTML = orders.length ? orders.map((order, index) => {
+          const gross = Number(order.total || 0);
+          const commission = Math.round(gross * 0.1);
+          const net = gross - commission;
+          const orderCode = order.id || order.orderCode || order._id || '—';
+          return `
+          <tr>
+            <td>
+              <button class="text-link view-order-detail" data-index="${index}" style="background:none;border:none;padding:0;font-weight:700;cursor:pointer;color:var(--color-primary);text-align:left;" type="button" title="Nhấn để xem chi tiết đơn phòng">${esc(orderCode)}</button>
+            </td>
+            <td>
+              <strong>${esc(order.guest || order.guestName || order.email || 'Khách')}</strong>
+              ${order.phone ? `<p style="font-size:11px;color:var(--color-muted);margin:2px 0 0">📞 ${esc(order.phone)}</p>` : ''}
+            </td>
+            <td><a class="text-link" href="${esc(bookedRoomUrl(order))}" title="Mở trang chi tiết đơn riêng cho Chủ nhà">${esc(order.stay || order.stayName || 'Chỗ nghỉ')}</a></td>
+            <td>${esc(order.arrival || order.checkin || '—')} ${esc(order.checkinTime || '')} → ${esc(order.departure || order.checkout || '—')} ${esc(order.checkoutTime || '')}${order.invoiceRequested ? `<p style="font-size:11px;color:var(--color-muted);margin:4px 0 0">VAT: ${esc(order.invoiceInfo?.companyName || 'Có yêu cầu')} · MST ${esc(order.invoiceInfo?.taxCode || '—')}</p>` : ''}</td>
+            <td>
+              <strong>${money(gross)}</strong>
+              <p style="font-size:11px;color:#15803d;margin:2px 0 0" title="Thực nhận sau khi trừ 10% phí sàn">Thực nhận: ${money(net)}</p>
+            </td>
+            <td><span class="status">${esc(order.status || 'Chờ xác nhận')}</span></td>
+            <td>${esc(order.payment || order.paymentMethod || '—')}</td>
+            <td>
+              <div class="inline-actions">
+                <button class="small-action view-order-detail" data-index="${index}" type="button">Chi tiết</button>
+                ${order.status === 'Chờ xác nhận' ? `<button class="small-action confirm-order" data-index="${index}" type="button">Xác nhận</button><button class="small-action danger reject-order" data-index="${index}" type="button">Từ chối</button>` : ''}
+              </div>
+            </td>
+          </tr>
+        `;
+        }).join('') : '<tr><td colspan="8">Chưa có yêu cầu đặt phòng trên thiết bị này.</td></tr>';
+        refreshStats();
+      }
+
+      // Xử lý Modal Chi Tiết Đơn Đặt Phòng Cho Chủ Nhà
+      const orderDetailModal = document.getElementById('orderDetailDialog');
+      const closeOrderDetailTop = document.getElementById('closeOrderDetailTop');
+      const closeOrderDetailBottom = document.getElementById('closeOrderDetailBottom');
+      if (closeOrderDetailTop) closeOrderDetailTop.addEventListener('click', () => orderDetailModal.close());
+      if (closeOrderDetailBottom) closeOrderDetailBottom.addEventListener('click', () => orderDetailModal.close());
+
+      function showOrderDetailDialog(order, index) {
+        if (!order) return;
+        const gross = Number(order.total || 0);
+        const commission = Math.round(gross * 0.1);
+        const net = gross - commission;
+        const orderCode = order.id || order.orderCode || order._id || '—';
+        const stayName = order.stay || order.stayName || 'Chỗ nghỉ';
+        const guestName = order.guest || order.guestName || order.email || 'Khách lưu trú';
+        const guestPhone = order.phone || 'Chưa cung cấp';
+        const guestEmail = order.email || order.guestEmail || order.accountEmail || 'Chưa cung cấp';
+        const arrival = order.arrival || order.checkin || '—';
+        const departure = order.departure || order.checkout || '—';
+        const checkinTime = order.checkinTime || '14:00';
+        const checkoutTime = order.checkoutTime || '11:00';
+        const paymentMethod = order.payment || order.paymentMethod || 'Chưa chọn';
+        const bankTransfer = String(paymentMethod).toLowerCase().includes('chuyển khoản');
+        const isConfirmed = ['Đã xác nhận', 'confirmed'].includes(order.status);
+        const paymentStatus = order.paymentStatus === 'Đã thanh toán' || order.paymentStatus === 'paid' || (bankTransfer && isConfirmed)
+          ? 'Đã thanh toán'
+          : ['Khách báo đã chuyển khoản - chờ đối soát', 'reported_pending_verification'].includes(order.paymentStatus) || (bankTransfer && !isConfirmed)
+            ? 'Chờ đối soát'
+            : order.paymentStatus || 'Chưa thanh toán';
+
+        document.getElementById('modalOrderCode').textContent = `Mã đơn: #${orderCode}`;
+        document.getElementById('modalFullPageLink').href = bookedRoomUrl(order);
+
+        document.getElementById('modalOrderBody').innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; background:#f9fafb; padding:10px 14px; border-radius:8px;">
+            <div>
+              <span style="font-size:12px; color:var(--color-muted);">Chỗ nghỉ:</span>
+              <strong style="display:block; font-size:15px; margin-top:2px;">${esc(stayName)}</strong>
+            </div>
+            <div>
+              <span class="status">${esc(order.status || 'Chờ xác nhận')}</span>
+            </div>
+          </div>
+
+          <!-- Thông tin khách lưu trú -->
+          <div style="margin-bottom:16px;">
+            <h4 style="margin:0 0 8px; font-size:13px; text-transform:uppercase; color:var(--color-muted); letter-spacing:.5px;">Thông tin khách hàng</h4>
+            <div style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; padding:12px 14px; font-size:13px;">
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                <div><span style="color:#6b7280; font-size:11px; display:block;">HỌ VÀ TÊN</span><strong>${esc(guestName)}</strong></div>
+                <div><span style="color:#6b7280; font-size:11px; display:block;">SỐ ĐIỆN THOẠI</span><strong>${esc(guestPhone)}</strong></div>
+                <div><span style="color:#6b7280; font-size:11px; display:block;">EMAIL</span><strong>${esc(guestEmail)}</strong></div>
+                <div><span style="color:#6b7280; font-size:11px; display:block;">SỐ LƯỢNG KHÁCH</span><strong>${esc(order.guests || '2 khách')}</strong></div>
+              </div>
+              ${order.note ? `<div style="margin-top:10px; padding-top:8px; border-top:1px dashed #e5e7eb;"><span style="color:#6b7280; font-size:11px; display:block;">GHI CHÚ / YÊU CẦU:</span><span style="font-style:italic;">"${esc(order.note)}"</span></div>` : ''}
+              <div style="margin-top:10px; display:flex; gap:8px;">
+                ${order.phone ? `<a href="tel:${esc(order.phone)}" class="small-action" style="text-decoration:none; padding:4px 10px; font-size:12px;">📞 Gọi khách</a>` : ''}
+                ${(order.email || order.guestEmail) ? `<a href="mailto:${esc(order.email || order.guestEmail)}" class="small-action" style="text-decoration:none; padding:4px 10px; font-size:12px;">✉ Gửi email</a>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <!-- Lịch lưu trú -->
+          <div style="margin-bottom:16px;">
+            <h4 style="margin:0 0 8px; font-size:13px; text-transform:uppercase; color:var(--color-muted); letter-spacing:.5px;">Thời gian lưu trú</h4>
+            <div style="background:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; padding:12px 14px; font-size:13px; display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <div><span style="color:#6b7280; font-size:11px; display:block;">NHẬN PHÒNG</span><strong>${esc(arrival)} (từ ${esc(checkinTime)})</strong></div>
+              <div><span style="color:#6b7280; font-size:11px; display:block;">TRẢ PHÒNG</span><strong>${esc(departure)} (trước ${esc(checkoutTime)})</strong></div>
+            </div>
+          </div>
+
+          <!-- Tài chính chủ nhà -->
+          <div style="margin-bottom:16px;">
+            <h4 style="margin:0 0 8px; font-size:13px; text-transform:uppercase; color:var(--color-muted); letter-spacing:.5px;">Bảng kê tài chính Chủ nhà</h4>
+            <div style="background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; padding:14px; font-size:13px;">
+              <div style="display:flex; justify-content:space-between; margin-bottom:6px;">
+                <span style="color:#374151;">Tổng tiền khách thanh toán (Gross):</span>
+                <strong>${money(gross)}</strong>
+              </div>
+              <div style="display:flex; justify-content:space-between; margin-bottom:8px; color:#dc2626;">
+                <span>Phí dịch vụ nền tảng Ở Đâu? (10%):</span>
+                <strong>-${money(commission)}</strong>
+              </div>
+              <div style="border-top:1px dashed #86efac; padding-top:8px; display:flex; justify-content:space-between; align-items:center;">
+                <span style="font-weight:700; color:#166534; font-size:14px;">Doanh thu thực nhận của Chủ nhà (90%):</span>
+                <span style="font-size:20px; font-weight:800; color:#15803d;">${money(net)}</span>
+              </div>
+              <div style="margin-top:10px; padding-top:8px; border-top:1px solid #bbf7d0; font-size:12px; color:#166534; display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <div><span>Phương thức: </span><strong>${esc(paymentMethod)}</strong></div>
+                <div><span>Trạng thái: </span><strong>${esc(paymentStatus)}</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- VAT nếu có -->
+          ${order.invoiceRequested && order.invoiceInfo ? `
+            <div style="margin-bottom:8px;">
+              <h4 style="margin:0 0 8px; font-size:13px; text-transform:uppercase; color:var(--color-muted); letter-spacing:.5px;">Yêu cầu hóa đơn VAT</h4>
+              <div style="background:#f9fafb; border:1px dashed #cbd5e1; border-radius:8px; padding:10px 14px; font-size:12px;">
+                <div><strong>Công ty:</strong> ${esc(order.invoiceInfo.companyName || '—')}</div>
+                <div><strong>MST:</strong> ${esc(order.invoiceInfo.taxCode || '—')}</div>
+                <div><strong>Địa chỉ:</strong> ${esc(order.invoiceInfo.address || '—')}</div>
+                <div><strong>Email VAT:</strong> ${esc(order.invoiceInfo.email || guestEmail)}</div>
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        const modalActions = document.getElementById('modalActionButtons');
+        if (order.status === 'Chờ xác nhận') {
+          modalActions.innerHTML = `
+            <button type="button" class="btn" style="background:#15803d; color:#fff; border:0; font-size:13px; padding:7px 14px; border-radius:8px; cursor:pointer;" id="modalBtnConfirm">✓ Xác nhận đơn</button>
+            <button type="button" class="btn btn-outline" style="color:#dc2626; border-color:#dc2626; font-size:13px; padding:7px 14px; border-radius:8px; cursor:pointer;" id="modalBtnReject">✕ Từ chối</button>
+          `;
+          document.getElementById('modalBtnConfirm').addEventListener('click', () => {
+            const allStoredOrders = OD.get('odauOrders', []);
+            const storedOrder = allStoredOrders.find(item => String(item.id || item._id || item.orderCode || '') === String(order.id || order._id || order.orderCode || ''));
+            if (storedOrder) {
+              storedOrder.status = 'Đã xác nhận';
+              if (String(storedOrder.payment || storedOrder.paymentMethod || '').toLowerCase().includes('chuyển khoản')) {
+                storedOrder.paymentStatus = 'Đã thanh toán';
+              }
+              OD.set('odauOrders', allStoredOrders);
+            }
+            orderDetailModal.close();
+            renderReservations();
+            renderCalendar();
+          });
+          document.getElementById('modalBtnReject').addEventListener('click', () => {
+            if (!confirm(`Bạn có chắc muốn từ chối đơn #${orderCode}?`)) return;
+            const allStoredOrders = OD.get('odauOrders', []);
+            const storedOrder = allStoredOrders.find(item => String(item.id || item._id || item.orderCode || '') === String(order.id || order._id || order.orderCode || ''));
+            if (storedOrder) {
+              storedOrder.status = 'Đã hủy';
+              OD.set('odauOrders', allStoredOrders);
+            }
+            orderDetailModal.close();
+            renderReservations();
+            renderCalendar();
+          });
+        } else {
+          modalActions.innerHTML = '';
+        }
+
+        orderDetailModal.showModal();
+      }
+
+      // Xử lý Modal Thêm chỗ nghỉ
+      const addModal = document.getElementById('addPropertyDialog');
+      document.querySelector('#addPropertyBtn').addEventListener('click', () => {
+        addUploader.reset();
+        addModal.showModal();
+      });
+      document.getElementById('cancelAddProperty').addEventListener('click', () => addModal.close());
+      document.getElementById('cancelAddPropertyTop').addEventListener('click', () => addModal.close());
+      
+      document.getElementById('addPropertyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        const name = formData.get('name')?.trim();
+        const type = formData.get('type')?.trim();
+        const place = formData.get('place')?.trim();
+        const price = Number(formData.get('price'));
+        const maxGuests = Number(formData.get('maxGuests'));
+        const singleBeds = Number(formData.get('singleBeds'));
+        const doubleBeds = Number(formData.get('doubleBeds'));
+        const beds = singleBeds + doubleBeds;
+        const amenities = formData.getAll('amenities');
+
+        if (!name || !place || !Number.isFinite(price) || maxGuests < 1) return;
+        if (beds < 1) {
+          e.target.elements.singleBeds.setCustomValidity('Vui lòng nhập ít nhất một giường đơn hoặc giường đôi.');
+          e.target.elements.singleBeds.reportValidity();
+          e.target.elements.singleBeds.setCustomValidity('');
+          return;
+        }
+
+        const images = addUploader.getImages();
+        properties.push({ name, place, type, price, maxGuests, beds, singleBeds, doubleBeds, amenities, detail: `${maxGuests} khách · ${singleBeds} giường đơn · ${doubleBeds} giường đôi`, status: 'Đang hiển thị', images, ownerEmail });
+        renderProperties();
+        addModal.close();
+        e.target.reset();
+        addUploader.reset();
+      });
+
+      // Xử lý Modal Sửa chỗ nghỉ
+      const editModal = document.getElementById('editPropertyDialog');
+      document.getElementById('cancelEditProperty').addEventListener('click', () => editModal.close());
+      document.getElementById('cancelEditPropertyTop').addEventListener('click', () => editModal.close());
+      
+      document.getElementById('editPropertyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        const index = Number(formData.get('index'));
+        const property = properties[index];
+        if (!property) return;
+
+        const name = formData.get('name')?.trim();
+        const type = formData.get('type')?.trim();
+        const place = formData.get('place')?.trim();
+        const price = Number(formData.get('price'));
+        const maxGuests = Number(formData.get('maxGuests'));
+        const singleBeds = Number(formData.get('singleBeds'));
+        const doubleBeds = Number(formData.get('doubleBeds'));
+        const beds = singleBeds + doubleBeds;
+        const amenities = formData.getAll('amenities');
+
+        if (!name || !place || !Number.isFinite(price) || maxGuests < 1) return;
+        if (beds < 1) {
+          e.target.elements.singleBeds.setCustomValidity('Vui lòng nhập ít nhất một giường đơn hoặc giường đôi.');
+          e.target.elements.singleBeds.reportValidity();
+          e.target.elements.singleBeds.setCustomValidity('');
+          return;
+        }
+
+        const images = editUploader.getImages();
+        Object.assign(property, { name, type, place, price, maxGuests, beds, singleBeds, doubleBeds, amenities, detail: `${maxGuests} khách · ${singleBeds} giường đơn · ${doubleBeds} giường đôi`, images });
+        renderProperties();
+        editModal.close();
+      });
+
+      // Xử lý Modal Xóa chỗ nghỉ
+      const deleteModal = document.getElementById('deletePropertyDialog');
+      document.getElementById('cancelDeleteProperty').addEventListener('click', () => deleteModal.close());
+      document.getElementById('deletePropertyForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const formData = new FormData(e.target);
+        const index = Number(formData.get('index'));
+        if (Number.isFinite(index) && properties[index]) {
+          properties.splice(index, 1);
+          renderProperties();
+        }
+        deleteModal.close();
+      });
+
+      // Sự kiện thao tác với danh sách chỗ nghỉ (Sửa / Ẩn / Xóa)
+      document.querySelector('#propertyRows').addEventListener('click', event => {
+        const button = event.target.closest('button[data-index]');
+        if (!button) return;
+        const index = Number(button.dataset.index);
+        const property = properties[index];
+        if (!property) return;
+
+        if (button.classList.contains('delete-property')) {
+          document.getElementById('deleteIndex').value = index;
+          document.getElementById('deletePropertyMsg').innerHTML = `Bạn có chắc chắn muốn xóa chỗ nghỉ <b>“${esc(property.name)}”</b> khỏi dữ liệu demo không?`;
+          deleteModal.showModal();
+        }
+        if (button.classList.contains('toggle-property')) {
+          property.status = property.status === 'Đang ẩn' ? 'Đang hiển thị' : 'Đang ẩn';
+          renderProperties();
+        }
+        if (button.classList.contains('edit-property')) {
+          document.getElementById('editIndex').value = index;
+          document.getElementById('editName').value = property.name;
+          document.getElementById('editType').value = property.type || 'Homestay';
+          document.getElementById('editPlace').value = property.place;
+          document.getElementById('editPrice').value = property.price;
+          document.getElementById('editMaxGuests').value = Number(property.maxGuests) || 2;
+          document.getElementById('editSingleBeds').value = Number(property.singleBeds) || 0;
+          document.getElementById('editDoubleBeds').value = Number(property.doubleBeds) || Number(property.beds) || 1;
+          const selectedAmenities = Array.isArray(property.amenities) ? property.amenities : [];
+          document.querySelectorAll('#editPropertyForm input[name="amenities"]').forEach(input => {
+            input.checked = selectedAmenities.includes(input.value);
+          });
+          
+          // Nạp danh sách ảnh hiện tại vào uploader sửa (hỗ trợ cả mảng images hoặc ảnh đơn cũ)
+          const currentImgs = property.images && property.images.length > 0 ? property.images : (property.image ? [property.image] : []);
+          editUploader.setImages(currentImgs);
+          
+          editModal.showModal();
+        }
+      });
+
+      document.querySelector('#calendarGrid').addEventListener('click', event => {
+        const button = event.target.closest('button[data-date]');
+        if (!button || button.disabled) return;
+        const property = document.querySelector('#calendarProperty').value;
+        if (!property) return;
+        const key = `${ownerEmail}:${property}`;
+        blockedDates[key] = blockedDates[key].includes(button.dataset.date) 
+          ? blockedDates[key].filter(date => date !== button.dataset.date) 
+          : [...blockedDates[key], button.dataset.date];
+        OD.set('odauOwnerBlockedDates', blockedDates);
+        renderCalendar();
+      });
+
+      document.querySelector('#calendarProperty').addEventListener('change', renderCalendar);
+      document.querySelector('#calendarMonth').addEventListener('change', event => {
+        calendarViewDate.setMonth(Number(event.target.value), 1);
+        renderCalendar();
+      });
+      document.querySelector('#calendarYear').addEventListener('change', event => {
+        calendarViewDate.setFullYear(Number(event.target.value));
+        renderCalendar();
+      });
+      document.querySelector('#calendarPreviousMonth').addEventListener('click', () => {
+        calendarViewDate.setMonth(calendarViewDate.getMonth() - 1, 1);
+        renderCalendar();
+      });
+      document.querySelector('#calendarNextMonth').addEventListener('click', () => {
+        calendarViewDate.setMonth(calendarViewDate.getMonth() + 1, 1);
+        renderCalendar();
+      });
+
+      document.querySelector('#reservationRows').addEventListener('click', event => {
+        const button = event.target.closest('button[data-index]');
+        if (!button) return;
+        const orders = allOrders();
+        const order = orders[Number(button.dataset.index)];
+        if (!order) return;
+
+        if (button.classList.contains('view-order-detail')) {
+          showOrderDetailDialog(order, Number(button.dataset.index));
+          return;
+        }
+
+        const allStoredOrders = OD.get('odauOrders', []);
+        const storedOrder = allStoredOrders.find(item => String(item.id || item._id || item.orderCode || '') === String(order.id || order._id || order.orderCode || ''));
+        if (!storedOrder) return;
+        if (button.classList.contains('confirm-order')) {
+          storedOrder.status = 'Đã xác nhận';
+          if (String(storedOrder.payment || storedOrder.paymentMethod || '').toLowerCase().includes('chuyển khoản')) {
+            storedOrder.paymentStatus = 'Đã thanh toán';
+          }
+        } else if (button.classList.contains('reject-order')) {
+          if (!confirm(`Bạn có chắc muốn từ chối đơn #${order.id || order.orderCode || ''}?`)) return;
+          storedOrder.status = 'Đã hủy';
+        }
+        OD.set('odauOrders', allStoredOrders);
+        renderReservations();
+        renderCalendar();
+      });
+
+      document.querySelector('.owner-tabs').addEventListener('click', event => {
+        const tab = event.target.closest('button[data-panel]');
+        if (!tab) return;
+        document.querySelectorAll('.owner-tabs button').forEach(button => button.classList.toggle('active', button === tab));
+        document.querySelectorAll('.owner-panel').forEach(panel => panel.hidden = panel.id !== tab.dataset.panel);
+        if (tab.dataset.panel === 'reservations') renderReservations();
+        if (tab.dataset.panel === 'calendar') renderCalendar();
+        refreshStats();
+      });
+
+      renderProperties();
+      renderReservations();
+    }
+  </script>
+</body>
+</html>

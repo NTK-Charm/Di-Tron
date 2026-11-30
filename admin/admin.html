@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quản trị — Ở Đâu?</title>
+  <meta name="description" content="Quản lý chỗ ở, danh mục, khách hàng và đơn đặt phòng trên bảng điều khiển demo.">
+  <link rel="stylesheet" href="../theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    .admin-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      margin: 22px 0;
+    }
+
+    .admin-tabs button {
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-muted);
+      padding: 11px 16px;
+      border-radius: var(--radius);
+      white-space: nowrap;
+    }
+
+    .admin-tabs button.active {
+      color: var(--color-primary-contrast);
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+    }
+
+    .admin-section[hidden] {
+      display: none;
+    }
+
+    .admin-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin: 25px 0 16px;
+    }
+
+    .table-action {
+      border: 0;
+      background: transparent;
+      color: var(--color-primary);
+      padding: 4px;
+      font-weight: 700;
+    }
+
+    .table-action.danger {
+      color: var(--color-danger);
+    }
+
+    @media(max-width:580px) {
+      .admin-toolbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+    }
+
+  </style>
+
+  <script src="../api.js"></script>
+  <script src="../site.js"></script>
+  <script src="../components/site-layout.js"></script>
+</head>
+
+<body>
+  <site-header mode="admin"></site-header>
+  <main class="container">
+    <section class="page-top">
+      <div class="eyebrow" style="color:var(--color-primary)">Bảng điều khiển demo</div>
+      <h1>Quản lý marketplace</h1>
+      <p>Quản lý danh sách chỗ ở, danh mục và đơn đặt phòng lưu trên thiết bị này.</p>
+    </section>
+    <div class="notice">Bản demo chưa có máy chủ hoặc phân quyền thật. Dữ liệu bên dưới nằm trong localStorage của trình duyệt; trang này không an toàn để quản trị dữ liệu thật.</div>
+    <section class="admin-stats">
+      <div class="stat-card"><span>Đơn đặt phòng</span><strong id="orderCount">0</strong>
+        <p style="color:var(--color-muted);font-size:12px;margin:6px 0 0">Đơn đã lưu trên thiết bị</p>
+      </div>
+      <div class="stat-card"><span>Chỗ ở</span><strong id="stayCount">0</strong>
+        <p style="color:var(--color-muted);font-size:12px;margin:6px 0 0">Trong danh sách demo</p>
+      </div>
+      <div class="stat-card"><span>Danh mục</span><strong id="categoryCount">0</strong>
+        <p style="color:var(--color-muted);font-size:12px;margin:6px 0 0">Có thể thêm hoặc xóa</p>
+      </div>
+      <div class="stat-card"><span>Khách hàng</span><strong id="customerCount">0</strong>
+        <p style="color:var(--color-muted);font-size:12px;margin:6px 0 0">Tài khoản đăng ký trên trình duyệt</p>
+      </div>
+    </section>
+    <div class="admin-tabs" role="tablist"><button class="active" data-panel="properties" type="button">Chỗ ở</button><button data-panel="categories" type="button">Danh mục</button><button data-panel="orders" type="button">Đơn hàng</button><button data-panel="customers" type="button">Khách hàng</button></div>
+    <section id="properties" class="admin-section">
+      <div class="admin-toolbar">
+        <div>
+          <h2 style="font-size:25px;margin-bottom:5px">Quản lý chỗ ở</h2>
+          <p style="color:var(--color-muted);margin:0">Thêm, chỉnh sửa hoặc ẩn sản phẩm demo.</p>
+        </div><button class="btn" id="addStay" type="button">＋ Thêm chỗ ở</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tên chỗ ở</th>
+              <th>Danh mục</th>
+              <th>Địa điểm</th>
+              <th>Giá / đêm</th>
+              <th>Trạng thái</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="stayRows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="categories" class="admin-section" hidden>
+      <div class="admin-toolbar">
+        <div>
+          <h2 style="font-size:25px;margin-bottom:5px">Danh mục</h2>
+          <p style="color:var(--color-muted);margin:0">Quản lý nhãn phân loại chỗ ở trong dữ liệu demo.</p>
+        </div><button class="btn" id="addCategory" type="button">＋ Thêm danh mục</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Tên danh mục</th>
+              <th>Số chỗ ở demo</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="categoryRows"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="orders" class="admin-section" hidden>
+      <div class="admin-toolbar">
+        <div>
+          <h2 style="font-size:25px;margin-bottom:5px">Đơn đặt phòng</h2>
+          <p style="color:var(--color-muted);margin:0">Cập nhật trạng thái hoặc xóa đơn demo.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Mã đơn</th>
+              <th>Khách hàng</th>
+              <th>Chỗ ở</th>
+              <th>Ngày nhận</th>
+              <th>Tổng cộng</th>
+              <th>Trạng thái</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="adminOrders"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="customers" class="admin-section" hidden>
+      <div class="admin-toolbar">
+        <div>
+          <h2 style="font-size:25px;margin-bottom:5px">Khách hàng</h2>
+          <p style="color:var(--color-muted);margin:0">Tài khoản đăng ký trên trình duyệt này. Mật khẩu không được hiển thị.</p>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Họ tên</th>
+              <th>Email</th>
+              <th>Điện thoại</th>
+              <th>Ngày tạo</th>
+            </tr>
+          </thead>
+          <tbody id="customerRows"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer" style="margin-top:55px">
+    <div class="container footer-inner"><a class="brand" href="/index.html"><span class="brand-mark">⌂</span> ở đâu?</a><span>© 2025 Ở Đâu? · Giao diện quản trị demo</span>
+      <div class="footer-links"><a href="/index.html">Trang chủ</a><a href="/orders/orders.html">Đơn hàng</a></div>
+    </div>
+  </footer>
+  <script>
+    const defaultStays = [{
+        name: 'Nhà bên rừng thông',
+        type: 'Homestay',
+        place: 'Đà Lạt',
+        price: 1250000,
+        status: 'Đang hiển thị'
+      },
+      {
+        name: 'Villa nhỏ bên sông',
+        type: 'Villa',
+        place: 'Hội An',
+        price: 2100000,
+        status: 'Đang hiển thị'
+      },
+      {
+        name: 'Căn hộ hướng biển',
+        type: 'Căn hộ',
+        place: 'Đà Nẵng',
+        price: 890000,
+        status: 'Đang hiển thị'
+      }
+    ];
+    const defaultCategories = ['Homestay', 'Villa', 'Căn hộ'];
+    let stays = OD.get('odauAdminStays', defaultStays);
+    let categories = OD.get('odauAdminCategories', defaultCategories);
+    const statusOptions = ['Chờ xác nhận', 'Đã xác nhận', 'Đã hoàn thành', 'Đã hủy'];
+
+    function renderStays() {
+      const rows = document.querySelector('#stayRows');
+      rows.innerHTML = stays.length ? stays.map((stay, index) => `<tr><td><strong>${OD.escape(stay.name)}</strong></td><td>${OD.escape(stay.type)}</td><td>${OD.escape(stay.place)}</td><td>${Number(stay.price).toLocaleString('vi-VN')}đ</td><td><span class="status">${OD.escape(stay.status)}</span></td><td><button class="table-action edit-stay" data-index="${index}" type="button">Sửa</button><button class="table-action toggle-stay" data-index="${index}" type="button">${stay.status === 'Đang hiển thị' ? 'Ẩn' : 'Hiện'}</button><button class="table-action danger remove-stay" data-index="${index}" type="button">Xóa</button></td></tr>`).join('') : '<tr><td colspan="6">Chưa có chỗ ở nào.</td></tr>';
+      document.querySelector('#stayCount').textContent = stays.length;
+      OD.set('odauAdminStays', stays);
+      renderCategories();
+    }
+
+    function renderCategories() {
+      const counts = categories.map(category => ({
+        category,
+        count: stays.filter(stay => stay.type === category).length
+      }));
+      document.querySelector('#categoryCount').textContent = categories.length;
+      document.querySelector('#categoryRows').innerHTML = counts.length ? counts.map(item => `<tr><td><strong>${OD.escape(item.category)}</strong></td><td>${item.count}</td><td><button class="table-action edit-category" data-category="${OD.escape(item.category)}" type="button">Đổi tên</button><button class="table-action danger remove-category" data-category="${OD.escape(item.category)}" type="button">Xóa</button></td></tr>`).join('') : '<tr><td colspan="3">Chưa có danh mục.</td></tr>';
+      OD.set('odauAdminCategories', categories);
+    }
+
+    function renderOrders() {
+      const orders = OD.get('odauOrders', []);
+      document.querySelector('#orderCount').textContent = orders.length;
+      document.querySelector('#adminOrders').innerHTML = orders.length ? orders.map((order, index) => `<tr><td><strong>${OD.escape(order.id)}</strong></td><td>${OD.escape(order.guest || order.email || 'Khách')}</td><td>${OD.escape(order.stay)}</td><td>${OD.escape(order.arrival || '—')}</td><td>${Number(order.total || 0).toLocaleString('vi-VN')}đ</td><td><label class="sr-only" for="orderStatus${index}">Trạng thái đơn ${OD.escape(order.id)}</label><select class="order-status" data-index="${index}" id="orderStatus${index}" style="padding:7px;border:1px solid var(--color-border);border-radius:var(--radius);background:var(--color-surface)">${statusOptions.map(status => `<option ${order.status === status ? 'selected' : ''}>${status}</option>`).join('')}</select></td><td><button class="table-action danger remove-order" data-index="${index}" type="button">Xóa</button></td></tr>`).join('') : '<tr><td colspan="7">Chưa có đơn đặt phòng demo. Hãy thử đặt phòng từ trang chi tiết.</td></tr>';
+    }
+
+    function renderCustomers() {
+      const users = OD.get('odauUsers', []);
+      document.querySelector('#customerCount').textContent = users.length;
+      document.querySelector('#customerRows').innerHTML = users.length ? users.map(user => `<tr><td><strong>${OD.escape(user.name)}</strong></td><td>${OD.escape(user.email)}</td><td>${OD.escape(user.phone || '—')}</td><td>${user.created ? new Date(user.created).toLocaleDateString('vi-VN') : '—'}</td></tr>`).join('') : '<tr><td colspan="4">Chưa có tài khoản đăng ký trên trình duyệt này.</td></tr>';
+    }
+
+    document.querySelector('#addStay').addEventListener('click', () => {
+      const name = prompt('Tên chỗ ở:');
+      if (!name || !name.trim()) return;
+      const place = prompt('Địa điểm:');
+      if (!place || !place.trim()) return;
+      const rawPrice = prompt('Giá mỗi đêm (VNĐ):', '1000000');
+      const price = Number(rawPrice);
+      if (!Number.isFinite(price) || price < 1 || price > 1000000000) return alert('Vui lòng nhập giá hợp lệ.');
+      const type = prompt(`Danh mục (${categories.join(', ')}):`, categories[0] || 'Homestay');
+      if (!type || !type.trim()) return;
+      if (!categories.includes(type.trim())) categories.push(type.trim());
+      stays.push({
+        name: name.trim(),
+        place: place.trim(),
+        type: type.trim(),
+        price,
+        status: 'Đang hiển thị'
+      });
+      renderStays();
+    });
+
+    document.querySelector('#stayRows').addEventListener('click', event => {
+      const index = Number(event.target.dataset.index);
+      if (!Number.isInteger(index) || !stays[index]) return;
+      if (event.target.classList.contains('remove-stay')) {
+        if (confirm(`Xóa “${stays[index].name}” khỏi dữ liệu demo?`)) {
+          stays.splice(index, 1);
+          renderStays();
+        }
+      }
+      if (event.target.classList.contains('toggle-stay')) {
+        stays[index].status = stays[index].status === 'Đang hiển thị' ? 'Đang ẩn' : 'Đang hiển thị';
+        renderStays();
+      }
+      if (event.target.classList.contains('edit-stay')) {
+        const stay = stays[index];
+        const name = prompt('Tên chỗ ở:', stay.name);
+        if (name === null || !name.trim()) return;
+        const place = prompt('Địa điểm:', stay.place);
+        if (place === null || !place.trim()) return;
+        const rawPrice = prompt('Giá mỗi đêm (VNĐ):', String(stay.price));
+        if (rawPrice === null) return;
+        const price = Number(rawPrice);
+        if (!Number.isFinite(price) || price < 1) return alert('Vui lòng nhập giá hợp lệ.');
+        stay.name = name.trim();
+        stay.place = place.trim();
+        stay.price = price;
+        renderStays();
+      }
+    });
+
+    document.querySelector('#addCategory').addEventListener('click', () => {
+      const name = prompt('Tên danh mục mới:');
+      if (!name || !name.trim()) return;
+      if (categories.some(category => category.toLocaleLowerCase('vi') === name.trim().toLocaleLowerCase('vi'))) return alert('Danh mục này đã tồn tại.');
+      categories.push(name.trim());
+      renderCategories();
+    });
+    document.querySelector('#categoryRows').addEventListener('click', event => {
+      const category = event.target.dataset.category;
+      const index = categories.indexOf(category);
+      if (index < 0) return;
+      if (event.target.classList.contains('remove-category')) {
+        if (stays.some(stay => stay.type === category)) return alert('Hãy đổi danh mục của các chỗ ở liên quan trước khi xóa.');
+        if (confirm(`Xóa danh mục “${category}”?`)) {
+          categories.splice(index, 1);
+          renderCategories();
+        }
+      }
+      if (event.target.classList.contains('edit-category')) {
+        const name = prompt('Tên danh mục mới:', category);
+        if (!name || !name.trim()) return;
+        if (categories.some(item => item !== category && item.toLocaleLowerCase('vi') === name.trim().toLocaleLowerCase('vi'))) return alert('Danh mục này đã tồn tại.');
+        categories[index] = name.trim();
+        stays.forEach(stay => {
+          if (stay.type === category) stay.type = name.trim();
+        });
+        renderStays();
+      }
+    });
+
+    document.querySelector('#adminOrders').addEventListener('change', event => {
+      if (!event.target.matches('.order-status')) return;
+      const orders = OD.get('odauOrders', []);
+      orders[Number(event.target.dataset.index)].status = event.target.value;
+      OD.set('odauOrders', orders);
+    });
+    document.querySelector('#adminOrders').addEventListener('click', event => {
+      if (!event.target.classList.contains('remove-order')) return;
+      if (!confirm('Xóa đơn demo này khỏi trình duyệt?')) return;
+      const orders = OD.get('odauOrders', []);
+      orders.splice(Number(event.target.dataset.index), 1);
+      OD.set('odauOrders', orders);
+      renderOrders();
+    });
+
+    document.querySelector('.admin-tabs').addEventListener('click', event => {
+      const tab = event.target.closest('button[data-panel]');
+      if (!tab) return;
+      document.querySelectorAll('.admin-tabs button').forEach(button => button.classList.toggle('active', button === tab));
+      document.querySelectorAll('.admin-section').forEach(section => section.hidden = section.id !== tab.dataset.panel);
+      if (tab.dataset.panel === 'orders') renderOrders();
+      if (tab.dataset.panel === 'customers') renderCustomers();
+    });
+
+    renderStays();
+    renderOrders();
+    renderCustomers();
+
+  </script>
+</body>
+
+</html>

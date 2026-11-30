@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Giỏ đặt phòng — Ở Đâu?</title>
+  <meta name="description" content="Xem lại chỗ nghỉ trong giỏ, chọn ngày và số phòng, áp dụng mã ưu đãi rồi gửi yêu cầu đặt phòng.">
+  <link rel="stylesheet" href="../theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    .cart-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 350px;
+      gap: 24px;
+      align-items: start;
+      padding-bottom: 60px;
+    }
+
+    .cart-line {
+      display: grid;
+      grid-template-columns: 145px minmax(0, 1fr);
+      gap: 18px;
+      padding: 18px;
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .cart-line:last-child {
+      border-bottom: 0;
+    }
+
+    .cart-line img {
+      width: 145px;
+      height: 125px;
+      object-fit: cover;
+      border-radius: calc(var(--radius) * .7);
+    }
+
+    .cart-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr 120px;
+      gap: 10px;
+      margin: 12px 0;
+    }
+
+    .cart-fields label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      color: var(--color-muted);
+      font-size: 12px;
+    }
+
+    .cart-fields input,
+    .cart-fields select,
+    .checkout-fields input,
+    .checkout-fields select {
+      width: 100%;
+      min-height: 42px;
+      border: 1px solid var(--color-border);
+      border-radius: calc(var(--radius) * .55);
+      padding: 9px;
+      color: var(--color-text);
+      background: var(--color-surface);
+    }
+
+    .remove-line {
+      border: 0;
+      background: transparent;
+      padding: 4px 0;
+      color: var(--color-danger);
+      font-weight: 700;
+    }
+
+    .checkout-fields {
+      display: grid;
+      gap: 12px;
+    }
+
+    .checkout-fields label {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .payment-choice {
+      padding: 12px;
+      border: 1px solid var(--color-border);
+      border-radius: calc(var(--radius) * .6);
+      font-size: 13px;
+    }
+
+    .payment-choice input {
+      accent-color: var(--color-primary);
+    }
+
+    @media (max-width: 850px) {
+      .cart-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 580px) {
+      .cart-line {
+        grid-template-columns: 1fr;
+      }
+
+      .cart-line img {
+        width: 100%;
+        height: 190px;
+      }
+
+      .cart-fields {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .cart-fields label:last-child {
+        grid-column: 1 / -1;
+      }
+    }
+
+  </style>
+
+  <script src="../api.js"></script>
+  <script src="../site.js"></script>
+  <script src="../components/site-layout.js"></script>
+</head>
+
+<body>
+  <site-header></site-header>
+  <main class="container">
+    <section class="page-top">
+      <div class="eyebrow" style="color:var(--color-primary)">Kế hoạch nghỉ dưỡng</div>
+      <h1>Giỏ đặt phòng</h1>
+      <p>Chọn lịch cho từng chỗ nghỉ. Ngày được kiểm tra với các đơn demo đã lưu trên thiết bị này.</p>
+    </section>
+    <div id="cartNotice" class="notice" role="status" style="display:none;margin-bottom:18px"></div>
+    <div class="cart-layout">
+      <section id="cartList" class="panel" aria-label="Các chỗ nghỉ trong giỏ"></section>
+      <aside class="panel booking-card">
+        <h2 style="font-size:21px;margin-bottom:16px">Thông tin đặt phòng</h2>
+        <form id="checkoutForm" class="checkout-fields">
+          <label>Họ và tên<input id="guestName" name="guestName" required minlength="2" maxlength="80" autocomplete="name" placeholder="Nguyễn Minh Anh"></label>
+          <label>Email<input id="guestEmail" name="guestEmail" required type="email" maxlength="150" autocomplete="email" placeholder="ban@email.com"></label>
+          <label>Số điện thoại<input id="guestPhone" name="guestPhone" required type="tel" pattern="[0-9+() .-]{8,20}" maxlength="20" autocomplete="tel" placeholder="09xx xxx xxx"></label>
+          <label>Ghi chú cho chủ nhà<input id="guestNote" maxlength="300" placeholder="Giờ đến dự kiến, yêu cầu đặc biệt"></label>
+          <div class="form-field"><label for="coupon">Mã ưu đãi</label>
+            <div style="display:flex;gap:8px"><input id="coupon" maxlength="30" placeholder="CHILL10" style="min-width:0"><button class="btn btn-outline" id="applyCoupon" type="button">Áp dụng</button></div><span id="couponMessage" style="font-size:12px;color:var(--color-muted)" role="status">Giảm 10% tiền phòng với mã CHILL10.</span>
+          </div>
+          <div style="display:grid;gap:9px">
+            <label class="payment-choice"><input type="radio" name="payment" value="Thanh toán khi nhận phòng (COD)" checked> Thanh toán khi nhận phòng (COD)</label>
+            <label class="payment-choice"><input type="radio" name="payment" value="Chuyển khoản ngân hàng"> Chuyển khoản ngân hàng (demo)</label>
+            <label class="payment-choice"><input type="radio" name="payment" value="Thanh toán sandbox"> Thanh toán thử nghiệm (sandbox)</label>
+          </div>
+          <div class="notice">Bản thử nghiệm không thu thập thông tin thẻ và không thực hiện chuyển khoản thật.</div>
+          <div class="summary-line"><span>Tiền phòng</span><strong id="roomTotal">0đ</strong></div>
+          <div class="summary-line"><span>Phí dịch vụ</span><strong id="feeTotal">0đ</strong></div>
+          <div class="summary-line" id="discountRow" style="display:none"><span>Giảm giá CHILL10</span><strong id="discountTotal">0đ</strong></div>
+          <div class="summary-line total"><span>Tổng cộng</span><strong id="grandTotal">0đ</strong></div>
+          <button class="btn" type="submit">Gửi yêu cầu đặt phòng</button>
+        </form>
+      </aside>
+    </div>
+  </main>
+  <site-footer></site-footer>
+  <script>
+    const get = (key, fallback) => window.OD ? OD.get(key, fallback) : JSON.parse(localStorage.getItem(key) || 'null') || fallback;
+    const set = (key, value) => window.OD ? OD.set(key, value) : localStorage.setItem(key, JSON.stringify(value));
+    const escapeHTML = value => window.OD ? OD.escape(value) : String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[char]);
+    let cart = get('odauCart', []);
+    let discountApplied = false;
+    const today = new Date();
+    const todayString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const form = document.querySelector('#checkoutForm');
+    const currency = value => `${Math.round(value).toLocaleString('vi-VN')}đ`;
+    const notice = (text, isError = false) => {
+      const box = document.querySelector('#cartNotice');
+      box.style.display = 'block';
+      box.textContent = text;
+      box.style.color = isError ? 'var(--color-danger)' : 'var(--color-primary)';
+    };
+    const currentUser = window.OD ? OD.currentUser() : null;
+    if (currentUser) {
+      document.querySelector('#guestName').value = currentUser.name || '';
+      document.querySelector('#guestEmail').value = currentUser.email || '';
+      document.querySelector('#guestPhone').value = currentUser.phone || '';
+    }
+
+    function persist() {
+      set('odauCart', cart);
+    }
+
+    function nightsFor(item) {
+      if (!item.arrival || !item.departure) return 0;
+      const nights = (new Date(`${item.departure}T00:00:00`) - new Date(`${item.arrival}T00:00:00`)) / 86400000;
+      return Number.isFinite(nights) && nights > 0 ? nights : 0;
+    }
+
+    function availableUnits(item) {
+      if (!item.arrival || !item.departure) return Number(item.units || 1);
+      const orders = get('odauOrders', []);
+      const reserved = orders.filter(order => order.stay === item.name && order.status !== 'Đã hủy' && order.arrival < item.departure && order.departure > item.arrival)
+        .reduce((sum, order) => sum + Number(order.quantity || 1), 0);
+      return Math.max(0, Number(item.units || 1) - reserved);
+    }
+
+    function renderCart() {
+      const list = document.querySelector('#cartList');
+      if (!cart.length) {
+        list.innerHTML = '<div style="text-align:center;padding:38px 15px"><div style="font-size:38px">🧳</div><h2>Giỏ của bạn đang trống</h2><p style="color:var(--color-muted)">Khám phá các chỗ nghỉ rồi thêm lựa chọn vào giỏ.</p><a class="btn" href="/categories/categories.html">Khám phá danh mục</a></div>';
+        document.querySelector('#checkoutForm button[type="submit"]').disabled = true;
+        updateTotals();
+        return;
+      }
+      document.querySelector('#checkoutForm button[type="submit"]').disabled = false;
+      list.innerHTML = cart.map((item, index) => `<article class="cart-line" data-index="${index}"><img src="${escapeHTML(item.image || 'https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=600&q=80')}" alt="${escapeHTML(item.name)}"><div><div class="stay-top"><h2 class="stay-title">${escapeHTML(item.name)}</h2><a class="text-link" href="${escapeHTML(item.path || '/categories')}">Chi tiết</a></div><p class="stay-location">${escapeHTML(item.type)} · ${escapeHTML(item.place)} · ${currency(Number(item.price))} / đêm</p><div class="cart-fields"><label>Nhận phòng<input data-field="arrival" type="date" min="${todayString}" value="${escapeHTML(item.arrival || '')}"></label><label>Trả phòng<input data-field="departure" type="date" min="${escapeHTML(item.arrival || todayString)}" value="${escapeHTML(item.departure || '')}"></label><label>Số phòng<select data-field="quantity">${Array.from({ length: Math.max(1, Number(item.units || 1)) }, (_, n) => `<option value="${n + 1}" ${Number(item.quantity || 1) === n + 1 ? 'selected' : ''}>${n + 1} phòng</option>`).join('')}</select></label></div><p class="availability-hint" style="font-size:12px;color:var(--color-muted);margin:0 0 8px">${item.arrival && item.departure ? (nightsFor(item) ? `Còn ${availableUnits(item)} phòng trong ngày đã chọn · ${nightsFor(item)} đêm` : 'Ngày trả phòng cần sau ngày nhận phòng.') : 'Chọn ngày để kiểm tra phòng trống.'}</p><button class="remove-line" type="button" data-remove="${index}">Xóa khỏi giỏ</button></div></article>`).join('');
+      updateTotals();
+    }
+    function updateTotals() {
+      const subtotal = cart.reduce((sum, item) => sum + Number(item.price || 0) * nightsFor(item) * Number(item.quantity || 1), 0);
+      const fee = cart.reduce((sum, item) => sum + (nightsFor(item) ? 50000 * nightsFor(item) * Number(item.quantity || 1) : 0), 0);
+      const discount = discountApplied ? Math.round(subtotal * .1) : 0;
+      document.querySelector('#roomTotal').textContent = currency(subtotal);
+      document.querySelector('#feeTotal').textContent = currency(fee);
+      document.querySelector('#discountRow').style.display = discountApplied ? 'flex' : 'none';
+      document.querySelector('#discountTotal').textContent = `−${currency(discount)}`;
+      document.querySelector('#grandTotal').textContent = currency(subtotal + fee - discount);
+    }
+    document.querySelector('#cartList').addEventListener('change', event => {
+      const line = event.target.closest('.cart-line');
+      if (!line) return;
+      const item = cart[Number(line.dataset.index)];
+      const field = event.target.dataset.field;
+      if (field === 'arrival') {
+        item.arrival = event.target.value;
+        if (item.departure && item.departure <= item.arrival) item.departure = '';
+      }
+      if (field === 'departure') item.departure = event.target.value;
+      if (field === 'quantity') item.quantity = Number(event.target.value);
+      persist();
+      renderCart();
+    });
+    document.querySelector('#cartList').addEventListener('click', event => {
+      const button = event.target.closest('[data-remove]');
+      if (!button) return;
+      cart.splice(Number(button.dataset.remove), 1);
+      persist();
+      renderCart();
+      notice('Đã xóa chỗ nghỉ khỏi giỏ hàng.');
+    });
+    document.querySelector('#applyCoupon').addEventListener('click', () => {
+      const message = document.querySelector('#couponMessage');
+      discountApplied = document.querySelector('#coupon').value.trim().toUpperCase() === 'CHILL10';
+      message.textContent = discountApplied ? '✓ Đã áp dụng giảm 10% tiền phòng.' : 'Mã không hợp lệ. Hãy thử CHILL10.';
+      message.style.color = discountApplied ? 'var(--color-primary)' : 'var(--color-danger)';
+      updateTotals();
+    });
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!form.reportValidity()) return;
+      if (!cart.length) return notice('Giỏ hàng đang trống.', true);
+      for (const item of cart) {
+        if (!item.arrival || !item.departure || nightsFor(item) <= 0) return notice(`Vui lòng chọn ngày hợp lệ cho “${item.name}”.`, true);
+        if (item.arrival < todayString) return notice('Ngày nhận phòng không thể ở trong quá khứ.', true);
+        if (availableUnits(item) < Number(item.quantity || 1)) return notice(`Không đủ phòng trống cho “${item.name}” trong khoảng ngày đã chọn.`, true);
+      }
+      const guest = document.querySelector('#guestName').value.trim();
+      const email = document.querySelector('#guestEmail').value.trim().toLowerCase();
+      const phone = document.querySelector('#guestPhone').value.trim();
+      const payment = document.querySelector('input[name="payment"]:checked').value;
+      const orders = get('odauOrders', []);
+      const createdOrders = cart.map(item => {
+        const nights = nightsFor(item);
+        const subtotal = Number(item.price) * nights * Number(item.quantity || 1);
+        const fee = 50000 * nights * Number(item.quantity || 1);
+        return {
+          id: `OD${Date.now().toString().slice(-7)}${Math.floor(Math.random() * 90 + 10)}`,
+          stay: item.name, place: item.place, arrival: item.arrival, departure: item.departure,
+          ownerEmail: item.ownerEmail || get('odauAdminStays', []).find(property => property.name === item.name)?.ownerEmail || '',
+          accountEmail: currentUser?.email || email,
+          guests: `${Number(item.quantity || 1)} phòng`, quantity: Number(item.quantity || 1),
+          total: subtotal + fee - (discountApplied ? Math.round(subtotal * .1) : 0),
+          status: 'Chờ xác nhận',
+          payment,
+          paymentStatus: payment.toLowerCase().includes('chuyển khoản')
+            ? 'Khách báo đã chuyển khoản - chờ đối soát'
+            : 'Chưa thanh toán',
+          guest, email, phone,
+          note: document.querySelector('#guestNote').value.trim(), created: new Date().toISOString()
+        };
+      });
+      orders.unshift(...createdOrders);
+      set('odauOrders', orders);
+      set('odauCart', []);
+      if (window.ODLayout) window.ODLayout.notifyStateChange();
+      if (window.OD_API && typeof window.OD_API.createOrder === 'function') {
+        createdOrders.forEach(ord => {
+          window.OD_API.createOrder({
+            stayName: ord.stay,
+            guestName: ord.guest,
+            guestEmail: ord.email,
+            phone: ord.phone,
+            checkin: ord.arrival,
+            checkout: ord.departure,
+            nights: nightsFor(ord),
+            rooms: ord.quantity,
+            guests: ord.guests,
+            total: ord.total,
+            paymentMethod: ord.payment,
+            note: ord.note,
+            ownerEmail: ord.ownerEmail
+          }).catch(err => console.log('[MongoDB] Lỗi lưu đơn từ giỏ:', err.message));
+        });
+      }
+      const ids = createdOrders.map(order => order.id).join(',');
+      notice(`✓ Đã gửi ${createdOrders.length} yêu cầu đặt phòng. Mã đơn: ${ids}. Bạn có thể xem trạng thái trong mục đơn hàng.`);
+      renderCart();
+    });
+    renderCart();
+
+  </script>
+</body>
+
+</html>

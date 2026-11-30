@@ -1,0 +1,14 @@
+node_modules
+vendor
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+__pycache__
+*.py[cod]
+dist
+npm-debug.log*
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Danh mục chỗ ở — Ở Đâu?</title>
+  <meta name="description" content="Khám phá homestay, villa và căn hộ nghỉ dưỡng theo danh mục và điểm đến yêu thích.">
+  <link rel="stylesheet" href="../theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    .catalog-tools {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 22px 0;
+    }
+
+    .catalog-tools input,
+    .catalog-tools select {
+      min-height: 46px;
+      border: 1px solid var(--color-border);
+      border-radius: calc(var(--radius) * .6);
+      background: var(--color-surface);
+      color: var(--color-text);
+      padding: 10px 14px;
+    }
+
+    .catalog-tools input {
+      flex: 1;
+      min-width: 190px;
+    }
+
+    .catalog-card {
+      overflow: hidden;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      background: var(--color-surface);
+    }
+
+    .catalog-photo {
+      height: 210px;
+      background-position: center;
+      background-size: cover;
+      position: relative;
+    }
+
+    .catalog-card-content {
+      padding: 18px;
+    }
+
+    .catalog-card-content p {
+      color: var(--color-muted);
+      font-size: 13px;
+    }
+
+    .catalog-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .catalog-price {
+      font-weight: 800;
+    }
+
+    .catalog-category-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .catalog-category-pills button {
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-muted);
+      padding: 9px 14px;
+      border-radius: 999px;
+    }
+
+    .catalog-category-pills button.active {
+      background: var(--color-primary);
+      border-color: var(--color-primary);
+      color: var(--color-primary-contrast);
+    }
+
+    @media (max-width: 580px) {
+      .catalog-photo {
+        height: 190px;
+      }
+
+      .catalog-actions {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+    }
+
+  </style>
+
+  <script src="../api.js"></script>
+  <script src="../site.js"></script>
+  <script src="../components/site-layout.js"></script>
+</head>
+
+<body>
+  <site-header></site-header>
+  <main class="container">
+    <section class="page-top">
+      <div class="eyebrow" style="color:var(--color-primary)">Tìm nơi hợp gu</div>
+      <h1>Danh mục chỗ ở</h1>
+      <p>Chọn kiểu lưu trú và khám phá chỗ nghỉ yêu thích cho chuyến đi của bạn.</p>
+    </section>
+    <div id="categoryPills" class="catalog-category-pills" aria-label="Lọc danh mục"></div>
+    <div class="catalog-tools">
+      <input id="catalogQuery" type="search" placeholder="Tìm tên chỗ ở hoặc điểm đến" aria-label="Tìm chỗ ở">
+      <select id="catalogSort" aria-label="Sắp xếp">
+        <option value="recommended">Gợi ý</option>
+        <option value="price-asc">Giá thấp đến cao</option>
+        <option value="price-desc">Giá cao đến thấp</option>
+      </select>
+    </div>
+    <p id="catalogMessage" class="notice" role="status" style="display:none;margin-bottom:18px"></p>
+    <section id="catalogGrid" class="stay-grid" style="padding-bottom:55px"></section>
+  </main>
+  <site-footer></site-footer>
+  <script>
+    const builtIns = [{
+        id: 'dalat-rung-thong',
+        name: 'Nhà bên rừng thông',
+        type: 'Homestay',
+        place: 'Đà Lạt',
+        price: 1250000,
+        units: 2,
+        image: 'https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1000&q=85',
+        path: '/stay/da-lat-nha-ben-rung/nha-ben-rung.html',
+        badge: 'Được yêu thích'
+      },
+      {
+        id: 'hoian-villa',
+        name: 'Villa nhỏ bên sông',
+        type: 'Villa',
+        place: 'Hội An',
+        price: 2100000,
+        units: 2,
+        image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1000&q=85',
+        path: '/stay/hoi-an-villa-ben-song/villa-ben-song.html',
+        badge: 'Có hồ bơi'
+      },
+      {
+        id: 'danang-can-ho',
+        name: 'Căn hộ hướng biển',
+        type: 'Căn hộ',
+        place: 'Đà Nẵng',
+        price: 890000,
+        units: 3,
+        image: 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1000&q=85',
+        path: '/stay/da-nang-can-ho-bien/can-ho-huong-bien.html',
+        badge: 'View biển'
+      }
+    ];
+    const fallback = (key, value) => window.OD ? OD.get(key, value) : JSON.parse(localStorage.getItem(key) || 'null') || value;
+    const safe = value => window.OD ? OD.escape(value) : String(value ?? '').replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[char]);
+    let selectedType = 'Tất cả';
+    const managed = fallback('odauAdminStays', []).filter(item => item.status !== 'Đang ẩn');
+    const customStays = managed.filter(item => !builtIns.some(stay => stay.name === item.name)).map((item, index) => ({
+      id: item.id || `managed-${index}-${item.name}`,
+      name: item.name,
+      type: item.type,
+      place: item.place,
+      price: Number(item.price),
+      units: Number(item.units) > 0 ? Number(item.units) : 1,
+      image: item.image || 'https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1000&q=85',
+      path: `/stay/stay.html?stay=${encodeURIComponent(item.name)}&rate=${encodeURIComponent(item.price)}`,
+      ownerEmail: item.ownerEmail || '',
+      badge: 'Chỗ ở mới'
+    }));
+    const listings = [...builtIns, ...customStays];
+    const categories = ['Tất cả', ...new Set([...fallback('odauAdminCategories', ['Homestay', 'Villa', 'Căn hộ']), ...listings.map(item => item.type)])];
+
+    function renderPills() {
+      document.querySelector('#categoryPills').innerHTML = categories.map(type => `<button type="button" class="${selectedType === type ? 'active' : ''}" data-type="${safe(type)}">${safe(type)}</button>`).join('');
+    }
+
+    function renderListings() {
+      const query = document.querySelector('#catalogQuery').value.trim().toLocaleLowerCase('vi');
+      let visible = listings.filter(item => (selectedType === 'Tất cả' || item.type === selectedType) && (!query || `${item.name} ${item.place}`.toLocaleLowerCase('vi').includes(query)));
+      const sort = document.querySelector('#catalogSort').value;
+      if (sort === 'price-asc') visible.sort((a, b) => a.price - b.price);
+      if (sort === 'price-desc') visible.sort((a, b) => b.price - a.price);
+      const grid = document.querySelector('#catalogGrid');
+      grid.innerHTML = visible.length ? visible.map(item => `<article class="catalog-card"><a href="${safe(item.path)}"><div class="catalog-photo" style="background-image:url('${safe(item.image)}')"><span class="badge">${safe(item.badge)}</span></div></a><div class="catalog-card-content"><div class="stay-top"><h2 class="stay-title">${safe(item.name)}</h2><span class="rating">★ 4.9</span></div><p>${safe(item.type)} · ${safe(item.place)} · Còn tối đa ${Number(item.units)} phòng</p><div class="catalog-actions"><span class="catalog-price">${Number(item.price).toLocaleString('vi-VN')}đ <small style="color:var(--color-muted);font-weight:400">/ đêm</small></span><a class="btn" href="/stay/stay.html?stay=${encodeURIComponent(item.name)}&rate=${item.price}">Xem chi tiết</a></div></div></article>`).join('') : '<div class="panel" style="grid-column:1/-1;text-align:center;padding:40px"><h2>Không tìm thấy lựa chọn phù hợp</h2><p style="color:var(--color-muted)">Thử đổi từ khóa hoặc danh mục.</p></div>';
+    }
+    document.querySelector('#categoryPills').addEventListener('click', event => {
+      const button = event.target.closest('button[data-type]');
+      if (!button) return;
+      selectedType = button.dataset.type;
+      renderPills();
+      renderListings();
+    });
+        document.querySelector('#catalogQuery').addEventListener('input', renderListings);
+    document.querySelector('#catalogSort').addEventListener('change', renderListings);
+    renderPills();
+    renderListings();
+    updateCartBadge();
+
+  </script>
+</body>
+
+</html>

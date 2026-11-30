@@ -1,0 +1,26 @@
+stages:
+  - build
+  - deploy
+
+image: docker:27-cli
+
+build_app:
+  stage: build
+  tags:
+    - local-docker
+  script:
+    - echo "Building Docker image for commit $CI_COMMIT_SHORT_SHA..."
+    - docker build -t my-web:$CI_COMMIT_SHORT_SHA -t my-web:latest .
+
+deploy_app:
+  stage: deploy
+  tags:
+    - local-docker
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  script:
+    - echo "Deploying my-web:$CI_COMMIT_SHORT_SHA..."
+    - docker stop my-web || true
+    - docker rm my-web || true
+    - docker run -d --name my-web --network cicd-infra_gitlab-net -p 3000:3000 --restart unless-stopped my-web:latest
+

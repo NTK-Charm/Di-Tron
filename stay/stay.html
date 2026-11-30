@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title id="pageTitle">Chi tiết chỗ ở — Ở Đâu?</title>
+  <meta id="pageDescription" name="description" content="Khám phá homestay, villa và căn hộ nghỉ dưỡng độc đáo. Xem lịch trống và đặt phòng ngay.">
+  <link rel="stylesheet" href="../theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="../api.js"></script>
+  <script src="../site.js"></script>
+  <script src="../components/site-layout.js"></script>
+  <style>
+    .host-profile {
+      margin: 18px 0;
+    }
+    .host-profile-grid {
+      display: grid;
+      grid-template-columns: minmax(240px, .8fr) minmax(0, 1.2fr);
+      gap: 30px;
+      align-items: center;
+      margin-top: 20px;
+    }
+    .host-summary-card {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-height: 150px;
+      padding: 22px;
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      background: var(--color-bg);
+    }
+    .host-avatar {
+      display: grid;
+      flex: 0 0 76px;
+      width: 76px;
+      height: 76px;
+      overflow: hidden;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--color-primary);
+      color: var(--color-primary-contrast);
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .host-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .host-summary-card h3,
+    .host-details h3 {
+      margin: 0;
+      font-size: 19px;
+    }
+    .host-badge {
+      display: inline-block;
+      margin-top: 7px;
+      color: var(--color-muted);
+      font-size: 13px;
+    }
+    .host-facts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 18px;
+    }
+    .host-fact {
+      padding: 14px;
+      border-top: 1px solid var(--color-border);
+    }
+    .host-fact strong,
+    .host-fact span {
+      display: block;
+    }
+    .host-fact strong {
+      margin-bottom: 4px;
+      font-size: 19px;
+    }
+    .host-fact span {
+      color: var(--color-muted);
+      font-size: 12px;
+    }
+    .host-details p {
+      margin: 9px 0 20px;
+      color: var(--color-muted);
+      line-height: 1.7;
+    }
+    .host-details .btn {
+      margin-top: 6px;
+    }
+    @media (max-width: 700px) {
+      .host-profile-grid {
+        grid-template-columns: 1fr;
+        gap: 20px;
+      }
+    }
+    @media (max-width: 420px) {
+      .host-summary-card {
+        gap: 12px;
+        padding: 16px;
+      }
+      .host-avatar {
+        flex-basis: 62px;
+        width: 62px;
+        height: 62px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <site-header></site-header>
+
+  <main class="container">
+    <div class="page-top">
+      <a class="text-link" href="/search/search.html" id="backToSearchLink">← Quay lại kết quả tìm kiếm</a>
+      <h1 id="stayHeading">Nhà bên rừng thông</h1>
+      <p id="stayMeta">★ 4.96 · 128 đánh giá &nbsp; · &nbsp; 📍 Đà Lạt, Lâm Đồng</p>
+    </div>
+
+    <!-- Bộ sưu tập hình ảnh -->
+    <div class="detail-gallery" id="galleryContainer">
+      <img id="imgMain" src="https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1200&q=85" alt="Không gian chỗ ở">
+      <img id="imgSub1" src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=700&q=85" alt="Không gian phòng khách ấm cúng">
+      <img id="imgSub2" src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=700&q=85" alt="Góc nghỉ ngơi thư giãn">
+      <img id="imgSub3" src="https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1200&q=85" alt="Khuôn viên lưu trú xanh mát">
+    </div>
+
+    <div class="content-grid">
+      <!-- Cột thông tin chi tiết -->
+      <section>
+        <div class="panel" style="margin-bottom:18px">
+          <div class="section-heading">
+            <div>
+              <h2 id="hostHeading" style="font-size:23px">Toàn bộ chỗ ở · Chủ nhà thân thiện</h2>
+              <p id="stayCapacity">4 khách · 2 phòng ngủ · 2 giường · 1 phòng tắm</p>
+            </div>
+            <span class="badge" id="stayBadge" style="position:static">Siêu host</span>
+          </div>
+          <p id="stayDescription" style="line-height:1.8;color:var(--color-muted)">
+            Không gian nghỉ dưỡng tuyệt đẹp với không khí trong lành, nơi bạn thức dậy cùng tiếng chim và mùi cà phê thơm. Vị trí thuận lợi để khám phá xung quanh và đủ yên tĩnh để thư giãn trọn vẹn.
+          </p>
+          <div class="notice">✦ Chủ nhà phản hồi nhanh · Tự nhận phòng tiện lợi · Miễn phí hủy trong 48 giờ</div>
+        </div>
+
+        <div class="panel" style="margin-bottom:18px">
+          <h2 style="font-size:22px">Tiện nghi nổi bật</h2>
+          <div class="amenities" id="amenitiesGrid">
+            <span>📶 Wifi tốc độ cao</span>
+            <span>🍳 Bếp riêng đầy đủ dụng cụ</span>
+            <span>❄️ Điều hòa nhiệt độ / Sưởi ấm</span>
+            <span>🚗 Chỗ đậu xe an toàn miễn phí</span>
+            <span>☕ Máy pha cà phê / Trà miễn phí</span>
+            <span>🌲 Ban công ngắm cảnh thoáng mát</span>
+          </div>
+        </div>
+
+        <section class="panel host-profile" aria-labelledby="hostProfileTitle">
+          <h2 id="hostProfileTitle" style="font-size:22px">Gặp gỡ host của bạn</h2>
+          <div class="host-profile-grid">
+            <div>
+              <div class="host-summary-card">
+                <div class="host-avatar" id="hostAvatar" aria-hidden="true">H</div>
+                <div>
+                  <h3 id="hostName">Chủ nhà</h3>
+                  <span class="host-badge" id="hostBadge">Host trên Ở Đâu?</span>
+                </div>
+              </div>
+              <div class="host-facts">
+                <div class="host-fact"><strong id="hostRating">—</strong><span>Đánh giá chỗ nghỉ</span></div>
+                <div class="host-fact"><strong id="hostPlace">—</strong><span>Khu vực chỗ nghỉ</span></div>
+              </div>
+            </div>
+            <div class="host-details">
+              <h3 id="hostGreeting">Chủ nhà chào đón bạn</h3>
+              <p id="hostDescription"></p>
+              <h3>Thông tin chủ nhà</h3>
+              <p id="hostSupport"></p>
+              <div id="coHostList" hidden></div>
+              <button id="messageHostBtn" class="btn btn-outline" type="button">Nhắn tin cho host</button>
+              <p id="messageHostNotice" role="status" hidden style="margin:10px 0 0;font-size:13px">Tính năng nhắn tin cho host sẽ sớm ra mắt.</p>
+            </div>
+          </div>
+        </section>
+
+        <div class="panel">
+          <h2 style="font-size:22px">Đánh giá từ khách lưu trú</h2>
+          <p><strong id="reviewsScore">★ 4.96</strong> <span id="reviewsCountText" style="color:var(--color-muted)">· 128 đánh giá</span></p>
+          <div id="reviewsList" style="margin-top:14px">
+            <p style="line-height:1.7;color:var(--color-muted)">
+              “Chỗ ở rất xinh và ấm cúng, view ngắm cảnh cực kỳ thư giãn. Chủ nhà đón tiếp chu đáo và hỗ trợ nhiệt tình từ lúc nhận phòng. Chắc chắn mình sẽ quay lại trong chuyến đi tới!”
+            </p>
+            <strong>Ngọc Hà & Minh Quân</strong> <span style="color:var(--color-muted)">· Vừa lưu trú tháng trước</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Cột widget đặt phòng (Sticky card) -->
+      <aside class="panel booking-card">
+        <div class="booking-price" id="stayPriceDisplay">
+          1.250.000đ <small>/ đêm</small>
+        </div>
+        <div class="summary-line">
+          <span id="priceRatingTag">★ 4.96 · 128 đánh giá</span>
+          <button id="favoriteBtn" class="favorite-toggle text-link" type="button" style="border:0;background:transparent;cursor:pointer;font-weight:700">♡ Lưu yêu thích</button>
+        </div>
+
+        <form id="bookingForm">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="arrival">Nhận phòng</label>
+              <input id="arrival" type="date" required>
+            </div>
+            <div class="form-field">
+              <label for="departure">Trả phòng</label>
+              <input id="departure" type="date" required>
+            </div>
+            <div class="form-field full">
+              <label for="guests">Số khách</label>
+              <select id="guests">
+                <option value="2 khách">2 khách</option>
+                <option value="1 khách">1 khách</option>
+                <option value="3 khách">3 khách</option>
+                <option value="4 khách">4 khách</option>
+                <option value="5 khách">5 khách</option>
+                <option value="6 khách">6 khách</option>
+              </select>
+            </div>
+          </div>
+
+          <p id="availability" class="notice" style="margin-top:15px">Chọn ngày để kiểm tra phòng trống.</p>
+          
+          <button class="btn" type="submit" style="width:100%; margin-top:14px">
+            Kiểm tra & đặt phòng
+          </button>
+        </form>
+
+        <div class="summary-line" style="margin-top:12px;font-size:12px;color:var(--color-muted)">
+          <span>Chưa trừ tiền ngay · Bạn sẽ xem lại chi phí ở bước tiếp theo</span>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <site-footer></site-footer>
+
+  <script>
+    (async function () {
+      const params = new URLSearchParams(window.location.search);
+      const stayId = params.get('id');
+      const stayNameParam = params.get('stay');
+      const checkinParam = params.get('checkin') || params.get('arrival') || '';
+      const checkoutParam = params.get('checkout') || params.get('departure') || '';
+      const guestsParam = params.get('guests') || '2 khách';
+
+      // Danh sách homestay mặc định
+      const defaultStays = [
+        {
+          _id: 'stay_01',
+          name: 'Nhà bên rừng thông',
+          type: 'Homestay',
+          place: 'Đà Lạt',
+          detail: '4 khách · 2 phòng ngủ · 2 giường',
+          price: 1250000,
+          rating: 4.96,
+          badge: 'Được yêu thích',
+          image: 'https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1200&q=85',
+          features: 'Wifi · Bếp · Ban công nhìn rừng',
+          ownerName: 'Minh Anh',
+          description: 'Một căn nhà gỗ nhỏ nép mình giữa rừng thông Đà Lạt, nơi bạn thức dậy cùng tiếng chim và mùi cà phê thơm dịu. Cách trung tâm chỉ 10 phút, đủ gần để khám phá và đủ yên tĩnh để tái tạo năng lượng.'
+        },
+        {
+          _id: 'stay_02',
+          name: 'Villa nhỏ bên sông',
+          type: 'Villa',
+          place: 'Hội An',
+          detail: '6 khách · 3 phòng ngủ · Hồ bơi riêng',
+          price: 2100000,
+          rating: 4.91,
+          badge: 'Siêu host',
+          image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=85',
+          features: 'Hồ bơi · Sân vườn · Bếp BBQ',
+          ownerName: 'Hoàng Nam',
+          description: 'Biệt thự sân vườn view sông Thu Bồn thoáng đãng, cách phố cổ Hội An chỉ 1,5 km. Không gian riêng tư với hồ bơi trong xanh và khu tiệc nướng BBQ ngoài trời dành cho gia đình.'
+        },
+        {
+          _id: 'stay_03',
+          name: 'Căn hộ hướng biển',
+          type: 'Căn hộ',
+          place: 'Đà Nẵng',
+          detail: '2 khách · Studio cao cấp · View biển Mỹ Khê',
+          price: 890000,
+          rating: 4.88,
+          badge: 'Giá tốt',
+          image: 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=85',
+          features: 'View biển · Hồ bơi vô cực · Bếp',
+          ownerName: 'Tuấn Khang',
+          description: 'Căn hộ studio tầng cao đón bình minh trên biển Mỹ Khê. Thiết kế tối giản tinh tế, đầy đủ tiện nghi giặt ủi, bếp và hồ bơi vô cực trên tầng thượng.'
+        },
+        {
+          _id: 'stay_04',
+          name: 'Bungalow mây ngàn',
+          type: 'Homestay',
+          place: 'Sa Pa',
+          detail: '3 khách · 1 phòng ngủ · View thung lũng',
+          price: 1450000,
+          rating: 4.95,
+          badge: 'Mới',
+          image: 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=1200&q=85',
+          features: 'Săn mây · Lò sưởi · Ban công',
+          ownerName: 'A Páo',
+          description: 'Căn bungalow gỗ tự nhiên tọa lạc trên triền đồi Tả Van nhìn xuống thung lũng Mường Hoa. Buổi sáng mây bay ngang ban công, buổi tối sưởi ấm bên lò sưởi củi.'
+        },
+        {
+          _id: 'stay_05',
+          name: 'Nhà gỗ bên đồi',
+          type: 'Homestay',
+          place: 'Ninh Bình',
+          detail: '4 khách · 2 phòng ngủ · Xe đạp miễn phí',
+          price: 950000,
+          rating: 4.89,
+          badge: 'Được yêu thích',
+          image: 'https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1200&q=85',
+          features: 'Xe đạp free · Bếp · Sân vườn',
+          ownerName: 'Thanh Thảo',
+          description: 'Căn nhà gỗ lọt thỏm giữa dãy núi đá vôi Tam Cốc. Tận hưởng không gian mộc mạc yên bình, chèo thuyền ngắm sen và đạp xe dạo quanh cánh đồng lúa chín.'
+        },
+        {
+          _id: 'stay_06',
+          name: 'Penthouse Bãi Sau',
+          type: 'Căn hộ',
+          place: 'Vũng Tàu',
+          detail: '8 khách · 4 phòng ngủ · View biển 360 độ',
+          price: 2800000,
+          rating: 4.93,
+          badge: 'Siêu host',
+          image: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1200&q=85',
+          features: 'View biển 360 · Bồn tắm · BBQ',
+          ownerName: 'Phương Linh',
+          description: 'Căn hộ Penthouse áp mái đẳng cấp ôm trọn bãi biển Thùy Vân. Không gian sinh hoạt rộng lớn cùng ban công ngắm hoàng hôn biển tuyệt đẹp.'
+        },
+        {
+          _id: 'stay_07',
+          name: 'Sunset Oceanfront Villa',
+          type: 'Villa',
+          place: 'Phú Quốc',
+          detail: '6 khách · 3 phòng ngủ · Hồ bơi riêng',
+          price: 3200000,
+          rating: 4.98,
+          badge: 'View hoàng hôn',
+          image: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1200&q=85',
+          features: 'Bãi biển riêng · Hồ bơi vô cực · BBQ',
+          ownerName: 'Quang Dũng',
+          description: 'Biệt thự sang trọng nằm sát bờ biển Bãi Dài ngắm trọn vẹn hoàng hôn rực rỡ của đảo ngọc Phú Quốc. Hồ bơi riêng ngoài trời, lối đi thẳng ra bãi cát trắng mịn.'
+        },
+        {
+          _id: 'stay_08',
+          name: 'An Yên Homestay Phố Cổ',
+          type: 'Homestay',
+          place: 'Hà Nội',
+          detail: '2 khách · 1 phòng ngủ · Ban công hoa',
+          price: 750000,
+          rating: 4.92,
+          badge: 'Trung tâm Phố Cổ',
+          image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1200&q=85',
+          features: 'Ban công hoa · Gần Hồ Gươm · Yên tĩnh',
+          ownerName: 'Thu Trang',
+          description: 'Không gian sống tĩnh lặng giữa lòng 36 phố phường Hà Nội cổ kính. Ban công ngập tràn cây xanh và hoa, chỉ cách Hồ Hoàn Kiếm 5 phút đi bộ.'
+        },
+        {
+          _id: 'stay_09',
+          name: 'Skyline Oasis Studio & Pool',
+          type: 'Căn hộ',
+          place: 'TP. Hồ Chí Minh',
+          detail: '2 khách · Studio cao cấp · Hồ bơi vô cực',
+          price: 1150000,
+          rating: 4.87,
+          badge: 'View Landmark 81',
+          image: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=85',
+          features: 'Hồ bơi tràn bờ · View thành phố · Bếp',
+          ownerName: 'Bảo Long',
+          description: 'Căn hộ studio hiện đại tại trung tâm Sài Gòn, view trực diện Landmark 81 lung linh về đêm. Miễn phí sử dụng hồ bơi vô cực tầng cao và phòng gym.'
+        },
+        {
+          _id: 'stay_10',
+          name: 'The Cliff Ocean Retreat',
+          type: 'Khách sạn',
+          place: 'Nha Trang',
+          detail: '4 khách · 2 phòng ngủ · Buffet sáng',
+          price: 1850000,
+          rating: 4.94,
+          badge: 'Sát biển',
+          image: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1200&q=85',
+          features: 'Buffet sáng · View vịnh biển · Spa',
+          ownerName: 'Khánh Vy',
+          description: 'Khu nghỉ dưỡng phong cách boutique trên sườn đồi nhìn thẳng ra vịnh Nha Trang. Đón gió biển trong lành, thưởng thức bữa sáng buffet phong phú và dịch vụ chuẩn mực.'
+        },
+        {
+          _id: 'stay_11',
+          name: 'Kỳ Co Eco Cottage',
+          type: 'Homestay',
+          place: 'Quy Nhơn',
+          detail: '4 khách · 2 giường đôi · Sát biển',
+          price: 1350000,
+          rating: 4.90,
+          badge: 'Biển xanh trong',
+          image: 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1200&q=85',
+          features: 'Gần Eo Gió · Hải sản tươi · Lặn san hô',
+          ownerName: 'Thành Đạt',
+          description: 'Cottage gỗ mộc mạc bên làng chài Nhơn Lý, Quy Nhơn. Nước biển trong vắt như pha lê, thưởng thức hải sản tươi rói đánh bắt trong ngày cùng người dân địa phương.'
+        },
+        {
+          _id: 'stay_12',
+          name: 'Mộc Châu Mây Trắng Homestay',
+          type: 'Homestay',
+          place: 'Mộc Châu',
+          detail: '3 khách · Nhà gỗ bungalow · Đốt lửa trại',
+          price: 820000,
+          rating: 4.86,
+          badge: 'Đồi chè xanh',
+          image: 'https://images.unsplash.com/photo-1587061949409-02df41d5e562?auto=format&fit=crop&w=1200&q=85',
+          features: 'Đốt lửa trại · Hái mận · View đồi chè',
+          ownerName: 'Hải Yến',
+          description: 'Những căn nhà gỗ hình tam giác xinh xắn giữa bạt ngàn đồi chè xanh mướt Mộc Châu. Khí hậu mát lạnh sảng khoái, không gian lý tưởng để nướng khoai và đốt lửa trại dưới bầu trời đầy sao.'
+        }
+      ];
+
+      // Tìm thông tin chỗ ở
+      let currentStay = null;
+
+      // Thử tìm từ API
+      if (window.OD_API && typeof window.OD_API.getStays === 'function') {
+        try {
+          const res = await window.OD_API.getStays();
+          if (res && res.stays && res.stays.length) {
+            if (stayId) currentStay = res.stays.find(s => s._id === stayId || s.id === stayId);
+            if (!currentStay && stayNameParam) currentStay = res.stays.find(s => s.name === stayNameParam);
+          }
+        } catch (e) {}
+      }
+
+      // Thử tìm trong localStorage nếu chưa có
+      if (!currentStay && window.OD) {
+        const localManaged = OD.get('odauAdminStays', []);
+        if (stayId) currentStay = localManaged.find(s => s._id === stayId || s.id === stayId);
+        if (!currentStay && stayNameParam) currentStay = localManaged.find(s => s.name === stayNameParam);
+      }
+
+      // Thử tìm trong defaultStays
+      if (!currentStay) {
+        if (stayId) currentStay = defaultStays.find(s => s._id === stayId);
+        if (!currentStay && stayNameParam) currentStay = defaultStays.find(s => s.name.toLowerCase() === stayNameParam.toLowerCase());
+        if (!currentStay) currentStay = defaultStays[0]; // Fallback mặc định
+      }
+
+      // Điền thông tin lên giao diện
+      document.title = `${currentStay.name} — Ở Đâu?`;
+      document.querySelector('#stayHeading').textContent = currentStay.name;
+      document.querySelector('#stayMeta').textContent = `★ ${currentStay.rating || 4.9} · 128 đánh giá  ·  📍 ${currentStay.place}`;
+      document.querySelector('#hostHeading').textContent = `Toàn bộ ${currentStay.type} · Chủ nhà ${currentStay.ownerName || 'Ở Đâu?'}`;
+      const localHost = OD.get('odauUsers', []).find(user =>
+        String(user.email || '').trim().toLowerCase() === String(currentStay.ownerEmail || '').trim().toLowerCase()
+      );
+      const hostName = currentStay.ownerName || localHost?.name || 'Chủ nhà';
+      const hostInitials = hostName.trim().split(/\s+/).slice(-2).map(part => part.charAt(0)).join('').toUpperCase();
+      const hostAvatar = document.querySelector('#hostAvatar');
+      hostAvatar.textContent = hostInitials || 'H';
+      hostAvatar.setAttribute('aria-label', `Ảnh đại diện ${hostName}`);
+      if (/^https?:\/\//i.test(currentStay.ownerAvatar || '')) {
+        const avatarImage = document.createElement('img');
+        avatarImage.src = currentStay.ownerAvatar;
+        avatarImage.alt = `Ảnh đại diện ${hostName}`;
+        hostAvatar.replaceChildren(avatarImage);
+      }
+      document.querySelector('#hostName').textContent = hostName;
+      document.querySelector('#hostBadge').textContent = currentStay.badge === 'Siêu host'
+        ? 'Siêu host trên Ở Đâu?'
+        : 'Chủ nhà trên Ở Đâu?';
+      document.querySelector('#hostRating').textContent = Number.isFinite(Number(currentStay.rating))
+        ? `★ ${Number(currentStay.rating).toFixed(2)}`
+        : 'Mới';
+      document.querySelector('#hostPlace').textContent = currentStay.place || 'Chưa cập nhật';
+      document.querySelector('#hostGreeting').textContent = `${hostName} chào đón bạn`;
+      document.querySelector('#hostDescription').textContent = currentStay.ownerBio
+        || `Khám phá ${currentStay.place || 'điểm đến'} và tận hưởng kỳ nghỉ tại ${currentStay.name}.`;
+      document.querySelector('#hostSupport').textContent = 'Bạn có thể xem lịch trống và gửi yêu cầu đặt chỗ trực tiếp tại biểu mẫu đặt phòng.';
+      document.querySelector('#messageHostBtn').addEventListener('click', () => {
+        document.querySelector('#messageHostNotice').hidden = false;
+      });
+      const coHosts = Array.isArray(currentStay.coHosts) ? currentStay.coHosts.filter(Boolean) : [];
+      const coHostList = document.querySelector('#coHostList');
+      if (coHosts.length) {
+        const heading = document.createElement('h3');
+        heading.textContent = 'Đồng chủ nhà';
+        const names = document.createElement('p');
+        names.textContent = coHosts.map(coHost => typeof coHost === 'string' ? coHost : coHost.name).filter(Boolean).join(' · ');
+        coHostList.append(heading, names);
+        coHostList.hidden = false;
+      }
+      const singleBeds = Number(currentStay.singleBeds) || 0;
+      const doubleBeds = Number(currentStay.doubleBeds) || 0;
+      const bedSummary = singleBeds || doubleBeds
+        ? ` · ${singleBeds} giường đơn · ${doubleBeds} giường đôi`
+        : '';
+      document.querySelector('#stayCapacity').textContent = currentStay.detail || `Tối đa ${Number(currentStay.maxGuests) || 4} khách${bedSummary || ' · Tiện nghi đầy đủ'}`;
+      document.querySelector('#stayBadge').textContent = currentStay.badge || 'Được yêu thích';
+      if (currentStay.description) document.querySelector('#stayDescription').textContent = currentStay.description;
+      if (Array.isArray(currentStay.amenities)) {
+        const amenityLabels = {
+          wifi: '📶 Wifi',
+          kitchen: '🍳 Bếp',
+          pool: '🏊 Hồ bơi',
+          parking: '🚗 Chỗ đậu xe',
+          pet: '🐾 Cho phép thú cưng',
+          aircon: '❄️ Điều hòa',
+          washer: '🧺 Máy giặt',
+          bbq: '🔥 Khu BBQ'
+        };
+        const amenitiesGrid = document.querySelector('#amenitiesGrid');
+        const amenities = currentStay.amenities.map(amenity => amenityLabels[amenity] || amenity).filter(Boolean);
+        amenitiesGrid.innerHTML = amenities.length
+          ? amenities.map(amenity => `<span>${OD.escape(amenity)}</span>`).join('')
+          : '<span>Chủ nhà chưa cập nhật tiện nghi.</span>';
+      }
+
+      const priceVnd = Number(currentStay.price || 1200000);
+      document.querySelector('#stayPriceDisplay').innerHTML = `${priceVnd.toLocaleString('vi-VN')}đ <small>/ đêm</small>`;
+      document.querySelector('#priceRatingTag').textContent = `★ ${currentStay.rating || 4.9} · 128 đánh giá`;
+
+      // Dùng tối đa bốn ảnh đã tải lên; các ô còn lại giữ ảnh mặc định.
+      const galleryImages = [...document.querySelectorAll('#galleryContainer img')];
+      const defaultImages = galleryImages.map(image => image.src);
+      const uploadedImages = Array.isArray(currentStay.images)
+        ? currentStay.images.filter(image => typeof image === 'string' && image)
+        : [];
+      if (uploadedImages.length) {
+        galleryImages.forEach((image, index) => {
+          image.src = uploadedImages[index] || defaultImages[index];
+        });
+      } else if (currentStay.image) {
+        document.querySelector('#imgMain').src = currentStay.image;
+      }
+
+      // Cập nhật link quay lại kèm điểm đến
+      const backLink = document.querySelector('#backToSearchLink');
+      if (currentStay.place) {
+        backLink.href = `/search/search.html?destination=${encodeURIComponent(currentStay.place)}`;
+      }
+
+      // Xử lý bộ chọn ngày
+      const startInput = document.querySelector('#arrival');
+      const endInput = document.querySelector('#departure');
+      const guestsSelect = document.querySelector('#guests');
+      const notice = document.querySelector('#availability');
+      const ownerEmail = currentStay.ownerEmail || '';
+      const maxGuests = Number(currentStay.maxGuests)
+        || Number((String(currentStay.detail || '').match(/(\d+)\s*khách/i) || [])[1])
+        || 6;
+      [...guestsSelect.options].forEach(option => {
+        const guests = Number((option.value.match(/\d+/) || [])[0]);
+        option.disabled = guests > maxGuests;
+        option.hidden = guests > maxGuests;
+      });
+
+      const today = new Date().toISOString().slice(0, 10);
+      startInput.min = today;
+      endInput.min = today;
+
+      if (checkinParam) {
+        startInput.value = checkinParam;
+        endInput.min = checkinParam;
+      }
+      if (checkoutParam) {
+        endInput.value = checkoutParam;
+      }
+      if (guestsParam) {
+        guestsSelect.value = Number((guestsParam.match(/\d+/) || [])[0]) <= maxGuests
+          ? guestsParam
+          : guestsSelect.options[[...guestsSelect.options].findIndex(option => !option.disabled)]?.value || '';
+      }
+
+      function updateDepartureLimit() {
+        endInput.min = startInput.value || today;
+        const latestDeparture = OD.getStayDepartureMax(currentStay.name, startInput.value, ownerEmail);
+        if (latestDeparture) endInput.max = latestDeparture;
+        else endInput.removeAttribute('max');
+      }
+
+      function isArrivalDateAvailable(date) {
+        if (OD.isStayDateUnavailable(currentStay.name, date, ownerEmail)) return false;
+        const [year, month, day] = date.split('-').map(Number);
+        const latestCheckin = Date.UTC(year, month - 1, day, 23, 45) / 60000;
+        return OD.get('odauOrders', [])
+          .filter(order => (order.stay || order.stayName) === currentStay.name
+            && !['Đã hủy', 'cancelled'].includes(order.status)
+            && (order.departure || order.checkout) === date)
+          .every(order => {
+            const checkoutTime = order.checkoutTime || '11:00';
+            const [hours, minutes] = checkoutTime.split(':').map(Number);
+            const checkout = Date.UTC(year, month - 1, day, hours, minutes) / 60000;
+            return Number.isFinite(checkout) && checkout + 120 <= latestCheckin;
+          });
+      }
+
+      function checkDatesValid() {
+        if (startInput.value && !isArrivalDateAvailable(startInput.value)) {
+          startInput.value = '';
+          endInput.value = '';
+          notice.textContent = 'Ngày nhận phòng này đã được đặt, bị khóa hoặc không đủ 2 tiếng dọn vệ sinh sau khách trước. Vui lòng chọn ngày khác.';
+          notice.style.color = 'var(--color-danger)';
+          updateDepartureLimit();
+          return false;
+        }
+        if (endInput.value && OD.isStayDateUnavailable(currentStay.name, endInput.value, ownerEmail)) {
+          endInput.value = '';
+          notice.textContent = 'Ngày trả phòng này đã được đặt hoặc bị chủ nhà khóa. Vui lòng chọn ngày khác.';
+          notice.style.color = 'var(--color-danger)';
+          updateDepartureLimit();
+          return false;
+        }
+        if (startInput.value && endInput.value) {
+          if (OD.isStayDateRangeAvailable(currentStay.name, startInput.value, endInput.value, ownerEmail)) {
+            notice.textContent = '✓ Còn phòng trong khoảng ngày bạn chọn.';
+            notice.style.color = 'var(--color-primary)';
+          } else {
+            const invalidRange = endInput.value <= startInput.value;
+            endInput.value = '';
+            notice.textContent = invalidRange
+              ? 'Ngày trả phòng phải sau ngày nhận phòng.'
+              : 'Khoảng ngày bạn chọn có ngày đã được đặt hoặc bị khóa. Vui lòng chọn khoảng khác.';
+            notice.style.color = 'var(--color-danger)';
+            updateDepartureLimit();
+            return false;
+          }
+        } else {
+          notice.textContent = 'Chọn ngày để kiểm tra phòng trống.';
+          notice.style.color = 'inherit';
+        }
+        return true;
+      }
+
+      startInput.addEventListener('change', () => {
+        updateDepartureLimit();
+        if (endInput.value && endInput.value <= startInput.value) {
+          endInput.value = '';
+        }
+        checkDatesValid();
+      });
+      endInput.addEventListener('change', () => {
+        updateDepartureLimit();
+        checkDatesValid();
+      });
+      OD.attachStayDatePickers(startInput, endInput, currentStay.name, ownerEmail, isArrivalDateAvailable);
+      updateDepartureLimit();
+      checkDatesValid();
+
+      // Nút yêu thích
+      const favBtn = document.querySelector('#favoriteBtn');
+      favBtn.addEventListener('click', () => {
+        favBtn.textContent = favBtn.textContent.includes('♡') ? '♥ Đã lưu' : '♡ Lưu yêu thích';
+        favBtn.style.color = favBtn.textContent.includes('♥') ? 'var(--color-heart)' : 'inherit';
+      });
+
+      // KHI BẤM "KIỂM TRA & ĐẶT PHÒNG" -> CHUYỂN HƯỚNG QUA TRANG BOOKING
+      document.querySelector('#bookingForm').addEventListener('submit', event => {
+        event.preventDefault();
+
+        const arrivalVal = startInput.value;
+        const departureVal = endInput.value;
+        const guestsVal = guestsSelect.value;
+
+        if (!arrivalVal || !departureVal) {
+          notice.textContent = 'Vui lòng chọn ngày nhận phòng và ngày trả phòng.';
+          notice.style.color = 'var(--color-danger)';
+          return;
+        }
+
+        if (!isArrivalDateAvailable(arrivalVal)) {
+          notice.textContent = 'Ngày nhận phòng này đã được đặt, bị khóa hoặc không đủ 2 tiếng dọn vệ sinh sau khách trước. Vui lòng chọn ngày khác.';
+          notice.style.color = 'var(--color-danger)';
+          startInput.focus();
+          return;
+        }
+
+        if (!OD.isStayDateRangeAvailable(currentStay.name, arrivalVal, departureVal, ownerEmail)) {
+          notice.textContent = OD.isStayDateUnavailable(currentStay.name, arrivalVal, ownerEmail)
+            ? 'Ngày nhận phòng này đã được đặt hoặc bị chủ nhà khóa. Vui lòng chọn ngày khác.'
+            : OD.isStayDateUnavailable(currentStay.name, departureVal, ownerEmail)
+              ? 'Ngày trả phòng này đã được đặt hoặc bị chủ nhà khóa. Vui lòng chọn ngày khác.'
+              : departureVal <= arrivalVal
+                ? 'Ngày trả phòng phải sau ngày nhận phòng.'
+                : 'Khoảng ngày bạn chọn có ngày đã được đặt hoặc bị chủ nhà khóa. Vui lòng chọn khoảng khác.';
+          notice.style.color = 'var(--color-danger)';
+          endInput.focus();
+          return;
+        }
+
+        // Tạo tham số chuyển tiếp sang trang booking
+        const bookingQuery = new URLSearchParams({
+          stay: currentStay.name,
+          id: currentStay._id || currentStay.id || '',
+          rate: currentStay.price,
+          arrival: arrivalVal,
+          departure: departureVal,
+          guests: guestsVal,
+          image: currentStay.image || '',
+          place: currentStay.place || ''
+        });
+
+        // Chuyển hướng trực tiếp sang trang booking
+        window.location.href = `/booking/booking.html?${bookingQuery.toString()}`;
+      });
+    })();
+  </script>
+</body>
+
+</html>

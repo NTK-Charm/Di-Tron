@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ở Đâu? — Homestay & Khách sạn cho những ngày thật chill</title>
+  <meta name="description" content="Khám phá homestay, khách sạn, villa và căn hộ nghỉ dưỡng độc đáo trên khắp Việt Nam. Tìm chỗ ở phù hợp cho chuyến đi tiếp theo của bạn.">
+  <link rel="stylesheet" href="theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <script src="./api.js"></script>
+  <script src="./site.js"></script>
+  <script src="./components/site-layout.js"></script>
+  <style>
+    /* Thanh cuộn kéo qua lại cho Danh mục địa điểm */
+    .category-scroll-container {
+      position: relative;
+      margin: 0 -4px;
+    }
+    .category-row {
+      display: flex !important;
+      gap: 14px;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      padding: 6px 4px 14px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .category-row::-webkit-scrollbar {
+      display: none;
+    }
+    .category-row.is-dragging {
+      cursor: grabbing;
+      scroll-behavior: auto;
+    }
+    .category-card {
+      flex: 0 0 145px;
+      min-width: 135px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      padding: 18px 14px;
+      text-align: center;
+      transition: transform .2s, border-color .2s, box-shadow .2s;
+      text-decoration: none;
+      color: var(--color-text);
+      display: block;
+    }
+    .category-card:hover {
+      border-color: var(--color-primary);
+      transform: translateY(-3px);
+      box-shadow: 0 8px 20px rgba(0,0,0,.06);
+    }
+
+    /* Nút mũi tên cuộn tròn */
+    .carousel-nav-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      box-shadow: 0 4px 14px rgba(0,0,0,.15);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--color-text);
+      cursor: pointer;
+      z-index: 10;
+      transition: all .2s;
+      opacity: 0.95;
+    }
+    .carousel-nav-btn:hover {
+      background: var(--color-primary);
+      color: #fff;
+      border-color: var(--color-primary);
+      transform: translateY(-50%) scale(1.08);
+    }
+    .carousel-nav-btn.prev {
+      left: -14px;
+    }
+    .carousel-nav-btn.next {
+      right: -14px;
+    }
+
+    /* Thanh cuộn kéo qua lại cho Bộ lọc địa điểm */
+    .filter-scroll-container {
+      position: relative;
+      margin-bottom: 24px;
+    }
+    .index-filter-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      padding: 4px 2px 8px;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      cursor: grab;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-overflow-scrolling: touch;
+    }
+    .index-filter-tabs::-webkit-scrollbar {
+      display: none;
+    }
+    .index-filter-tabs.is-dragging {
+      cursor: grabbing;
+      scroll-behavior: auto;
+    }
+    .index-filter-btn {
+      padding: 8px 18px;
+      border-radius: 999px;
+      border: 1px solid var(--color-border);
+      background: var(--color-surface);
+      color: var(--color-text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all .2s;
+      flex-shrink: 0;
+    }
+    .index-filter-btn:hover {
+      border-color: var(--color-primary);
+      color: var(--color-primary);
+    }
+    .index-filter-btn.active {
+      border-color: var(--color-primary);
+      background: var(--color-primary);
+      color: var(--color-primary-contrast, #ffffff);
+      font-weight: 700;
+    }
+
+    @media (max-width: 640px) {
+      .carousel-nav-btn {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <site-header></site-header>
+  <main>
+    <section class="hero">
+      <div class="container">
+        <div class="hero-panel">
+          <div class="hero-content">
+            <div class="eyebrow">Chuyến đi đáng nhớ bắt đầu từ đây</div>
+            <h1>Đi trốn một chút,<br>thương mình nhiều hơn.</h1>
+            <p>Những khách sạn, homestay xinh, những người host dễ mến — sẵn sàng cho kỳ nghỉ tiếp theo của bạn.</p>
+            <form class="search-box" action="/search/search.html" method="get">
+              <div class="search-field"><label for="destination">Bạn muốn đi đâu?</label><input id="destination" name="destination" placeholder="Đà Lạt, Hội An, Đà Nẵng, Sa Pa, Phú Quốc..." required></div>
+              <div class="search-field"><label for="checkin">Nhận phòng</label><input id="checkin" name="checkin" type="date" required></div>
+              <div class="search-field"><label for="checkout">Trả phòng</label><input id="checkout" name="checkout" type="date" required></div>
+              <button class="btn" type="submit">⌕ &nbsp; Tìm chỗ ở</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Điểm đến phổ biến (Có thể kéo chuột qua lại hoặc bấm mũi tên) -->
+    <section class="section">
+      <div class="container">
+        <div class="section-heading">
+          <div>
+            <h2>Đi đâu cuối tuần này?</h2>
+            <p>Kéo qua lại để chọn điểm đến, để tâm trí được nghỉ ngơi.</p>
+          </div>
+          <a class="text-link" href="/search/search.html">Xem tất cả điểm đến →</a>
+        </div>
+        
+        <div class="category-scroll-container">
+          <button class="carousel-nav-btn prev" id="destPrevBtn" type="button" aria-label="Cuộn sang trái">‹</button>
+          <div class="category-row" id="categoryRow">
+            <a class="category-card" href="/search/search.html?destination=Đà Lạt"><span class="category-icon">🌲</span><strong>Đà Lạt</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Đà Nẵng"><span class="category-icon">🌊</span><strong>Đà Nẵng</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Hội An"><span class="category-icon">🏮</span><strong>Hội An</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Sa Pa"><span class="category-icon">⛰️</span><strong>Sa Pa</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Vũng Tàu"><span class="category-icon">☀️</span><strong>Vũng Tàu</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Ninh Bình"><span class="category-icon">🌾</span><strong>Ninh Bình</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Phú Quốc"><span class="category-icon">🏖️</span><strong>Phú Quốc</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Hà Nội"><span class="category-icon">🏛️</span><strong>Hà Nội</strong></a>
+            <a class="category-card" href="/search/search.html?destination=TP. Hồ Chí Minh"><span class="category-icon">🏙️</span><strong>TP. Hồ Chí Minh</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Nha Trang"><span class="category-icon">⛵</span><strong>Nha Trang</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Quy Nhơn"><span class="category-icon">🏝️</span><strong>Quy Nhơn</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Mộc Châu"><span class="category-icon">🍃</span><strong>Mộc Châu</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Huế"><span class="category-icon">🏰</span><strong>Huế</strong></a>
+            <a class="category-card" href="/search/search.html?destination=Hạ Long"><span class="category-icon">🚢</span><strong>Hạ Long</strong></a>
+          </div>
+          <button class="carousel-nav-btn next" id="destNextBtn" type="button" aria-label="Cuộn sang phải">›</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chỗ ở / Khách sạn được yêu thích -->
+    <section class="section">
+      <div class="container">
+        <div class="section-heading">
+          <div>
+            <h2>Khách sạn & Chỗ ở được yêu thích</h2>
+            <p>Được khách lưu trú đánh giá cao nhất và quay lại nhiều lần trên khắp Việt Nam.</p>
+          </div>
+          <a class="text-link" href="/search/search.html">Khám phá tất cả →</a>
+        </div>
+
+        <!-- Bộ lọc địa điểm nhanh (Có thể kéo chuột qua lại) -->
+        <div class="filter-scroll-container">
+          <!-- <button class="carousel-nav-btn prev" id="filterPrevBtn" type="button" aria-label="Cuộn sang trái" style="width:34px; height:34px; font-size:18px; left:-12px;">‹</button> -->
+          <div class="index-filter-tabs" id="indexFilterTabs">
+            <button class="index-filter-btn active" data-place="all" type="button">Tất cả</button>
+            <button class="index-filter-btn" data-place="Đà Lạt" type="button">🌲 Đà Lạt</button>
+            <button class="index-filter-btn" data-place="Đà Nẵng" type="button">🌊 Đà Nẵng</button>
+            <button class="index-filter-btn" data-place="Hội An" type="button">🏮 Hội An</button>
+            <button class="index-filter-btn" data-place="Sa Pa" type="button">⛰️ Sa Pa</button>
+            <button class="index-filter-btn" data-place="Vũng Tàu" type="button">☀️ Vũng Tàu</button>
+            <button class="index-filter-btn" data-place="Ninh Bình" type="button">🌾 Ninh Bình</button>
+            <button class="index-filter-btn" data-place="Phú Quốc" type="button">🏖️ Phú Quốc</button>
+            <button class="index-filter-btn" data-place="Hà Nội" type="button">🏛️ Hà Nội</button>
+            <button class="index-filter-btn" data-place="TP. Hồ Chí Minh" type="button">🏙️ TP. Hồ Chí Minh</button>
+            <button class="index-filter-btn" data-place="Nha Trang" type="button">⛵ Nha Trang</button>
+            <button class="index-filter-btn" data-place="Quy Nhơn" type="button">🏝️ Quy Nhơn</button>
+            <button class="index-filter-btn" data-place="Mộc Châu" type="button">🍃 Mộc Châu</button>
+          </div>
+          <!-- <button class="carousel-nav-btn next" id="filterNextBtn" type="button" aria-label="Cuộn sang phải" style="width:34px; height:34px; font-size:18px; right:-12px;">›</button> -->
+        </div>
+
+        <div class="stay-grid" id="homeStayGrid">
+          <!-- 1. Đà Lạt -->
+          <article class="stay-card" data-place="Đà Lạt">
+            <a href="/stay/da-lat-nha-ben-rung/nha-ben-rung.html">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Được yêu thích</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Nhà bên rừng thông</h3><span class="rating">★ 4.96</span>
+                </div>
+                <p class="stay-location">Đà Lạt · Cách trung tâm 3 km</p>
+                <div class="stay-bottom"><span>Toàn bộ căn nhà · 4 khách</span><span class="stay-price">1.250.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 2. Hội An -->
+          <article class="stay-card" data-place="Hội An">
+            <a href="/stay/hoi-an-villa-ben-song/villa-ben-song.html">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Siêu host</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Villa nhỏ bên sông</h3><span class="rating">★ 4.91</span>
+                </div>
+                <p class="stay-location">Hội An · Phố cổ 1,5 km</p>
+                <div class="stay-bottom"><span>Villa · 6 khách · Có hồ bơi</span><span class="stay-price">2.100.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 3. Đà Nẵng -->
+          <article class="stay-card" data-place="Đà Nẵng">
+            <a href="/stay/da-nang-can-ho-bien/can-ho-huong-bien.html">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Giá tốt</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Căn hộ hướng biển Mỹ Khê</h3><span class="rating">★ 4.88</span>
+                </div>
+                <p class="stay-location">Đà Nẵng · Bãi biển Mỹ Khê</p>
+                <div class="stay-bottom"><span>Căn hộ · 2 khách · View biển</span><span class="stay-price">890.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 4. Sa Pa -->
+          <article class="stay-card" data-place="Sa Pa">
+            <a href="/stay/stay.html?stay=Bungalow%20m%C3%A2y%20ng%C3%A0n&rate=1450000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Mới nổi bật</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Bungalow mây ngàn</h3><span class="rating">★ 4.95</span>
+                </div>
+                <p class="stay-location">Sa Pa · Tả Van nhìn thung lũng</p>
+                <div class="stay-bottom"><span>Bungalow · 3 khách · Săn mây</span><span class="stay-price">1.450.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 5. Ninh Bình -->
+          <article class="stay-card" data-place="Ninh Bình">
+            <a href="/stay/stay.html?stay=Nh%C3%A0%20g%E1%BB%97%20b%C3%AAn%20%C4%91%E1%BB%93i&rate=950000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Không gian xanh</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Nhà gỗ bên đồi</h3><span class="rating">★ 4.89</span>
+                </div>
+                <p class="stay-location">Ninh Bình · Tam Cốc Bích Động</p>
+                <div class="stay-bottom"><span>Nhà gỗ · 4 khách · Xe đạp free</span><span class="stay-price">950.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 6. Vũng Tàu -->
+          <article class="stay-card" data-place="Vũng Tàu">
+            <a href="/stay/stay.html?stay=Penthouse%20B%C3%A3i%20Sau&rate=2800000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Siêu host</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Penthouse Bãi Sau Luxury</h3><span class="rating">★ 4.93</span>
+                </div>
+                <p class="stay-location">Vũng Tàu · Bãi Sau view 360°</p>
+                <div class="stay-bottom"><span>Penthouse · 8 khách · 4 phòng ngủ</span><span class="stay-price">2.800.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 7. Phú Quốc -->
+          <article class="stay-card" data-place="Phú Quốc">
+            <a href="/stay/stay.html?stay=Sunset%20Oceanfront%20Villa&rate=3200000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">View hoàng hôn</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Sunset Oceanfront Villa</h3><span class="rating">★ 4.98</span>
+                </div>
+                <p class="stay-location">Phú Quốc · Bãi Dài biển riêng</p>
+                <div class="stay-bottom"><span>Villa · 6 khách · Hồ bơi riêng</span><span class="stay-price">3.200.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 8. Hà Nội -->
+          <article class="stay-card" data-place="Hà Nội">
+            <a href="/stay/stay.html?stay=An%20Y%C3%AAn%20Homestay%20Ph%E1%BB%91%20C%E1%BB%95&rate=750000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Trung tâm Phố Cổ</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">An Yên Homestay Phố Cổ</h3><span class="rating">★ 4.92</span>
+                </div>
+                <p class="stay-location">Hà Nội · Hoàn Kiếm phố cổ</p>
+                <div class="stay-bottom"><span>Homestay · 2 khách · Ban công hoa</span><span class="stay-price">750.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 9. TP. Hồ Chí Minh -->
+          <article class="stay-card" data-place="TP. Hồ Chí Minh">
+            <a href="/stay/stay.html?stay=Skyline%20Oasis%20Studio%20%26%20Pool&rate=1150000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">View Landmark 81</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Skyline Oasis Studio & Pool</h3><span class="rating">★ 4.87</span>
+                </div>
+                <p class="stay-location">TP. Hồ Chí Minh · Quận 1 trung tâm</p>
+                <div class="stay-bottom"><span>Studio cao cấp · 2 khách · Hồ bơi</span><span class="stay-price">1.150.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 10. Nha Trang -->
+          <article class="stay-card" data-place="Nha Trang">
+            <a href="/stay/stay.html?stay=The%20Cliff%20Ocean%20Retreat&rate=1850000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Sát biển</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">The Cliff Ocean Retreat</h3><span class="rating">★ 4.94</span>
+                </div>
+                <p class="stay-location">Nha Trang · Trần Phú view vịnh</p>
+                <div class="stay-bottom"><span>Khách sạn nghỉ dưỡng · 4 khách</span><span class="stay-price">1.850.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 11. Quy Nhơn -->
+          <article class="stay-card" data-place="Quy Nhơn">
+            <a href="/stay/stay.html?stay=K%E1%BB%B3%20Co%20Eco%20Cottage&rate=1350000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Biển xanh trong</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Kỳ Co Eco Cottage</h3><span class="rating">★ 4.90</span>
+                </div>
+                <p class="stay-location">Quy Nhơn · Nhơn Lý sát biển</p>
+                <div class="stay-bottom"><span>Bungalow gỗ · 4 khách · View biển</span><span class="stay-price">1.350.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+
+          <!-- 12. Mộc Châu -->
+          <article class="stay-card" data-place="Mộc Châu">
+            <a href="/stay/stay.html?stay=M%E1%BB%99c%20Ch%C3%A2u%20M%C3%A2y%20Tr%E1%BA%AFng%20Homestay&rate=820000">
+              <div class="stay-image" style="background-image:url('https://images.unsplash.com/photo-1587061949409-02df41d5e562?auto=format&fit=crop&w=1000&q=85')">
+                <span class="badge">Đồi chè xanh</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">Mộc Châu Mây Trắng Homestay</h3><span class="rating">★ 4.86</span>
+                </div>
+                <p class="stay-location">Mộc Châu · Đồi chè trái tim</p>
+                <div class="stay-bottom"><span>Nhà gỗ tam giác · 3 khách · Đốt lửa</span><span class="stay-price">820.000đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          </article>
+        </div>
+
+        <!-- Khám phá thêm -->
+        <div style="text-align:center; margin-top:36px;">
+          <a class="btn btn-outline" href="/search/search.html" style="display:inline-flex; align-items:center; gap:8px; padding:12px 28px; font-weight:700;">
+            <span>Xem thêm tất cả chỗ ở trên Marketplace</span>
+            <span>→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Banner khuyến mãi -->
+    <section class="container">
+      <div class="promo-banner">
+        <div><span class="eyebrow" style="color:var(--color-primary)">Một món quà nhỏ cho chuyến đi</span>
+          <h2>Giảm ngay 10% cho lần đặt đầu tiên</h2>
+          <p>Nhập mã <strong>CHILL10</strong> khi thanh toán · Áp dụng đến hết tháng này</p>
+        </div><a class="btn" href="/search/search.html">Tìm chỗ ở ngay →</a>
+      </div>
+    </section>
+  </main>
+  <site-footer></site-footer>
+
+  <script>
+    // 1. Quản lý trường ngày nhận/trả phòng ở Hero
+    const checkinField = document.querySelector('#checkin');
+    const checkoutField = document.querySelector('#checkout');
+    const localToday = new Date();
+    const todayValue = `${localToday.getFullYear()}-${String(localToday.getMonth() + 1).padStart(2, '0')}-${String(localToday.getDate()).padStart(2, '0')}`;
+    checkinField.min = todayValue;
+    checkoutField.min = todayValue;
+    checkinField.addEventListener('change', () => {
+      checkoutField.min = checkinField.value || todayValue;
+      if (checkoutField.value && checkoutField.value <= checkinField.value) checkoutField.value = '';
+    });
+    document.querySelector('.search-box').addEventListener('submit', event => {
+      if (checkinField.value && checkoutField.value <= checkinField.value) {
+        event.preventDefault();
+        checkoutField.setCustomValidity('Ngày trả phòng phải sau ngày nhận phòng.');
+        checkoutField.reportValidity();
+        checkoutField.setCustomValidity('');
+      }
+    });
+
+    // 2. Hàm hỗ trợ kéo chuột qua lại (Drag to scroll) mượt mà cho slider
+    function enableDragScroll(slider, prevBtn, nextBtn) {
+      if (!slider) return;
+      let isDown = false;
+      let startX;
+      let scrollLeft;
+      let moved = false;
+
+      slider.addEventListener('mousedown', (e) => {
+        isDown = true;
+        moved = false;
+        slider.classList.add('is-dragging');
+        startX = e.pageX - slider.offsetLeft;
+        scrollLeft = slider.scrollLeft;
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!isDown) return;
+        isDown = false;
+        slider.classList.remove('is-dragging');
+      });
+
+      slider.addEventListener('mousemove', (e) => {
+        if (!isDown) return;
+        e.preventDefault();
+        const x = e.pageX - slider.offsetLeft;
+        const walk = (x - startX) * 1.6;
+        if (Math.abs(walk) > 4) {
+          moved = true;
+        }
+        slider.scrollLeft = scrollLeft - walk;
+      });
+
+      // Ngăn chặn mở link khi đang kéo chuột
+      slider.addEventListener('click', (e) => {
+        if (moved) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+
+      // Nút điều hướng mũi tên
+      if (prevBtn) {
+        prevBtn.addEventListener('click', () => {
+          slider.scrollBy({ left: -300, behavior: 'smooth' });
+        });
+      }
+      if (nextBtn) {
+        nextBtn.addEventListener('click', () => {
+          slider.scrollBy({ left: 300, behavior: 'smooth' });
+        });
+      }
+    }
+
+    // Kích hoạt kéo chuột qua lại cho Danh mục địa điểm
+    const categoryRow = document.querySelector('#categoryRow');
+    const destPrevBtn = document.querySelector('#destPrevBtn');
+    const destNextBtn = document.querySelector('#destNextBtn');
+    enableDragScroll(categoryRow, destPrevBtn, destNextBtn);
+
+    // Kích hoạt kéo chuột qua lại cho Bộ lọc địa điểm
+    const filterTabs = document.querySelector('#indexFilterTabs');
+    const filterPrevBtn = document.querySelector('#filterPrevBtn');
+    const filterNextBtn = document.querySelector('#filterNextBtn');
+    enableDragScroll(filterTabs, filterPrevBtn, filterNextBtn);
+
+    // 3. Xử lý click lọc địa điểm nhanh ở danh sách Chỗ ở
+    const grid = document.querySelector('#homeStayGrid');
+    if (filterTabs && grid) {
+      filterTabs.addEventListener('click', event => {
+        const btn = event.target.closest('.index-filter-btn');
+        if (!btn) return;
+        filterTabs.querySelectorAll('.index-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+        const selectedPlace = btn.dataset.place;
+        const cards = grid.querySelectorAll('.stay-card');
+
+        cards.forEach(card => {
+          const cardPlace = card.dataset.place || '';
+          if (selectedPlace === 'all' || cardPlace.includes(selectedPlace)) {
+            card.style.display = 'block';
+          } else {
+            card.style.display = 'none';
+          }
+        });
+      });
+    }
+
+    // 4. Tương tác nút yêu thích ♡ / ♥
+    if (grid) {
+      grid.addEventListener('click', event => {
+        const button = event.target.closest('.favorite');
+        if (!button) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const isFav = button.textContent.trim() === '♥';
+        button.textContent = isFav ? '♡' : '♥';
+        button.style.color = isFav ? 'var(--color-text)' : 'var(--color-heart)';
+      });
+    }
+
+    // 5. Đồng bộ tự động các chỗ ở do Host / Admin vừa tạo thêm từ /owner hoặc backend
+    (async function syncNewStays() {
+      try {
+        const existingNames = new Set(Array.from(grid.querySelectorAll('.stay-title')).map(el => el.textContent.trim()));
+        const adminStays = OD.get('odauAdminStays', []);
+        
+        let apiStays = [];
+        if (window.OD_API && typeof window.OD_API.getStays === 'function') {
+          try {
+            const res = await window.OD_API.getStays();
+            apiStays = res?.stays || [];
+          } catch (e) {}
+        }
+
+        const allExtra = [...adminStays, ...apiStays];
+        allExtra.forEach(stay => {
+          if (!stay.name || existingNames.has(stay.name) || stay.status === 'Đang ẩn' || stay.status === 'inactive') return;
+          existingNames.add(stay.name);
+
+          const img = (Array.isArray(stay.images) && stay.images[0]) || stay.image || 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=1000&q=85';
+          const place = stay.place || 'Việt Nam';
+          const price = Number(stay.price || 1000000);
+          const rateUrl = `/stay/stay.html?stay=${encodeURIComponent(stay.name)}&rate=${price}`;
+
+          const article = document.createElement('article');
+          article.className = 'stay-card';
+          article.dataset.place = place;
+          article.innerHTML = `
+            <a href="${rateUrl}">
+              <div class="stay-image" style="background-image:url('${img}')">
+                <span class="badge">${OD.escape(stay.badge || 'Chỗ ở mới')}</span>
+                <button class="favorite" type="button" aria-label="Lưu yêu thích">♡</button>
+              </div>
+              <div class="stay-info">
+                <div class="stay-top">
+                  <h3 class="stay-title">${OD.escape(stay.name)}</h3><span class="rating">★ ${stay.rating || '4.9'}</span>
+                </div>
+                <p class="stay-location">${OD.escape(place)} · ${OD.escape(stay.detail || 'Chỗ ở tiện nghi')}</p>
+                <div class="stay-bottom"><span>${OD.escape(stay.type || 'Homestay')}</span><span class="stay-price">${price.toLocaleString('vi-VN')}đ <small>/ đêm</small></span></div>
+              </div>
+            </a>
+          `;
+          grid.append(article);
+        });
+      } catch (err) {
+        console.warn('[Index] Không thể đồng bộ thêm chỗ ở mới:', err.message);
+      }
+    })();
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,32 @@
+[
+  {
+    "_id": "cat_01",
+    "name": "Homestay",
+    "icon": "🌲",
+    "description": "Trải nghiệm ấm cúng, gần gũi thiên nhiên"
+  },
+  {
+    "_id": "cat_02",
+    "name": "Villa",
+    "icon": "🏮",
+    "description": "Không gian riêng tư có hồ bơi"
+  },
+  {
+    "_id": "cat_03",
+    "name": "Căn hộ",
+    "icon": "🌊",
+    "description": "Tiện nghi hiện đại, view biển hoặc trung tâm"
+  },
+  {
+    "_id": "cat_04",
+    "name": "Nhà gỗ",
+    "icon": "⛰️",
+    "description": "Nhà gỗ mộc mạc bên sườn đồi"
+  },
+  {
+    "_id": "cat_05",
+    "name": "Nghỉ dưỡng",
+    "icon": "☀️",
+    "description": "Khu lưu trú thư giãn cao cấp"
+  }
+]

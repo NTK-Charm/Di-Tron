@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tìm chỗ ở — Ở Đâu?</title>
+  <meta name="description" content="Tìm homestay, villa và căn hộ theo địa điểm, lịch lưu trú, tiện nghi và ngân sách.">
+  <link rel="stylesheet" href="../theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    .filter-option input {
+      accent-color: var(--color-primary);
+    }
+
+    .filter-option {
+      cursor: pointer;
+    }
+
+    .empty-results {
+      text-align: center;
+      padding: 48px 22px;
+    }
+
+    .search-box {
+      width: 100%;
+    }
+
+    .favorite {
+      z-index: 2;
+    }
+
+    .stay-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    @media (max-width: 850px) {
+      .stay-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+        @media (max-width: 580px) {
+      .stay-grid { grid-template-columns: 1fr; }
+      .result-layout > aside { display: block; }
+    }
+
+  </style>
+
+  <script src="../api.js"></script>
+  <script src="../site.js"></script>
+  <script src="../components/site-layout.js"></script>
+</head>
+
+<body>
+  <site-header></site-header>
+  <main class="container">
+    <section class="page-top">
+      <div class="eyebrow" style="color:var(--color-primary)">Khám phá chỗ ở</div>
+      <h1>Tìm nơi bạn muốn đến</h1>
+      <p>Chọn lịch trình và tiện nghi phù hợp với hành trình của bạn.</p>
+    </section>
+    <form id="searchForm" class="panel search-box" style="max-width:none;margin:0 0 28px;box-shadow:none;border:1px solid var(--color-border)">
+      <div class="search-field"><label for="destination">Điểm đến</label><input id="destination" name="destination" placeholder="Thành phố hoặc địa điểm"></div>
+      <div class="search-field"><label for="checkin">Nhận phòng</label><input id="checkin" name="checkin" type="date"></div>
+      <div class="search-field"><label for="checkout">Trả phòng</label><input id="checkout" name="checkout" type="date"></div>
+      <button class="btn" type="submit">⌕ Tìm kiếm</button>
+    </form>
+    <div class="result-layout">
+      <aside class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <h2 style="font-size:20px;margin:0">Bộ lọc</h2><button id="clearFilters" class="text-link" type="button">Xóa</button>
+        </div>
+        <div class="filter-group">
+          <h3>Loại chỗ ở</h3><label class="filter-option"><input type="checkbox" name="type" value="Homestay"> Homestay</label><label class="filter-option"><input type="checkbox" name="type" value="Villa"> Villa</label><label class="filter-option"><input type="checkbox" name="type" value="Căn hộ"> Căn hộ</label>
+        </div>
+        <div class="filter-group">
+          <h3>Khoảng giá / đêm</h3><label class="filter-option"><input type="radio" name="price" value="all" checked> Tất cả mức giá</label><label class="filter-option"><input type="radio" name="price" value="low"> Dưới 1 triệu</label><label class="filter-option"><input type="radio" name="price" value="mid"> 1 – 2 triệu</label><label class="filter-option"><input type="radio" name="price" value="high"> Trên 2 triệu</label>
+        </div>
+        <div class="filter-group">
+          <h3>Tiện nghi phổ biến</h3><label class="filter-option"><input type="checkbox" name="amenity" value="pool"> Có hồ bơi</label><label class="filter-option"><input type="checkbox" name="amenity" value="pet"> Cho phép thú cưng</label><label class="filter-option"><input type="checkbox" name="amenity" value="kitchen"> Có bếp</label>
+        </div>
+      </aside>
+      <section>
+        <div class="result-bar">
+          <div><strong id="resultCount">0 chỗ ở</strong><span id="resultHint" style="color:var(--color-muted)"> · Gợi ý cho bạn</span></div><label style="font-size:13px;color:var(--color-muted)">Sắp xếp <select id="sortBy" aria-label="Sắp xếp" style="border:1px solid var(--color-border);padding:11px;border-radius:var(--radius);background:var(--color-surface);color:var(--color-text)">
+              <option value="recommended">Đề xuất</option>
+              <option value="price-asc">Giá thấp đến cao</option>
+              <option value="price-desc">Giá cao đến thấp</option>
+              <option value="rating">Đánh giá cao</option>
+            </select></label>
+        </div>
+        <div id="stayResults" class="stay-grid"></div>
+      </section>
+    </div>
+  </main>
+  <site-footer></site-footer>
+  <script>
+    const stays = [{
+        name: 'Nhà bên rừng thông',
+        type: 'Homestay',
+        place: 'Đà Lạt',
+        detail: '4 khách · 2 phòng ngủ',
+        amenities: ['kitchen'],
+        rating: 4.96,
+        price: 1250000,
+        image: 'https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=1000&q=85',
+        path: '/stay/da-lat-nha-ben-rung/nha-ben-rung.html',
+        badge: 'Được yêu thích',
+        features: 'Wifi · Bếp · Ban công'
+      },
+      {
+        name: 'Villa nhỏ bên sông',
+        type: 'Villa',
+        place: 'Hội An',
+        detail: '6 khách · 3 phòng ngủ',
+        amenities: ['pool', 'kitchen'],
+        rating: 4.91,
+        price: 2100000,
+        image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1000&q=85',
+        path: '/stay/hoi-an-villa-ben-song/villa-ben-song.html',
+        badge: 'Siêu host',
+        features: 'Hồ bơi · Sân vườn · Bếp'
+      },
+      {
+        name: 'Căn hộ hướng biển',
+        type: 'Căn hộ',
+        place: 'Đà Nẵng',
+        detail: '2 khách · Studio',
+        amenities: ['pool', 'kitchen'],
+        rating: 4.88,
+        price: 890000,
+        image: 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1000&q=85',
+        path: '/stay/da-nang-can-ho-bien/can-ho-huong-bien.html',
+        badge: 'Giá tốt',
+        features: 'View biển · Hồ bơi'
+      },
+      {
+        name: 'Nhà gỗ giữa mây',
+        type: 'Homestay',
+        place: 'Sa Pa',
+        detail: '4 khách · View núi',
+        amenities: ['pet'],
+        rating: 4.94,
+        price: 1450000,
+        image: 'https://images.unsplash.com/photo-1510798831971-661eb04b3739?auto=format&fit=crop&w=1000&q=85',
+        path: '/booking/booking.html?stay=Nhà%20gỗ%20giữa%20mây&rate=1800000',
+        badge: 'View núi',
+        features: 'Lò sưởi · Bữa sáng'
+      },
+      {
+        name: 'Nhà vườn bên núi',
+        type: 'Homestay',
+        place: 'Ninh Bình',
+        detail: '5 khách · Sân vườn',
+        amenities: ['kitchen', 'pet'],
+        rating: 4.89,
+        price: 1100000,
+        image: 'https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=1000&q=85',
+        path: '/booking/booking.html?stay=Nhà%20vườn%20bên%20núi&rate=1500000',
+        badge: 'Không gian xanh',
+        features: 'Sân vườn · Xe đạp'
+      },
+      {
+        name: 'Nhà nhỏ gần biển',
+        type: 'Villa',
+        place: 'Vũng Tàu',
+        detail: '4 khách · Gần biển',
+        amenities: ['kitchen', 'pet'],
+        rating: 4.85,
+        price: 980000,
+        image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1000&q=85',
+        path: '/booking/booking.html?stay=Nhà%20nhỏ%20gần%20biển&rate=1300000',
+        badge: 'Gần biển',
+        features: 'Bếp · Sân thượng'
+      }
+    ];
+    const defaultStayImage = stays[0].image;
+    const getStayImage = stay => (Array.isArray(stay.images) && stay.images[0]) || stay.image || defaultStayImage;
+    const form = document.querySelector('#searchForm');
+    const params = new URLSearchParams(location.search);
+    const destination = document.querySelector('#destination');
+    destination.value = params.get('destination') || '';
+    if (params.get('type') === 'villa') document.querySelector('input[name="type"][value="Villa"]').checked = true;
+    document.querySelector('#checkin').value = params.get('checkin') || '';
+    document.querySelector('#checkout').value = params.get('checkout') || '';
+    const today = new Date().toISOString().slice(0, 10);
+    document.querySelector('#checkin').min = today;
+    document.querySelector('#checkout').min = today;
+    document.querySelector('#checkin').addEventListener('change', event => document.querySelector('#checkout').min = event.target.value || today);
+
+    function renderResults() {
+      const query = destination.value.trim().toLocaleLowerCase('vi');
+      const selectedTypes = [...document.querySelectorAll('input[name="type"]:checked')].map(input => input.value);
+      const selectedAmenities = [...document.querySelectorAll('input[name="amenity"]:checked')].map(input => input.value);
+      const price = document.querySelector('input[name="price"]:checked').value;
+      const managedStays = OD.get('odauAdminStays', []);
+      const builtInNames = new Set(stays.map(stay => stay.name));
+      const amenityLabels = {
+        wifi: 'Wifi',
+        kitchen: 'Bếp',
+        pool: 'Hồ bơi',
+        parking: 'Chỗ đậu xe',
+        pet: 'Cho phép thú cưng',
+        aircon: 'Điều hòa',
+        washer: 'Máy giặt',
+        bbq: 'Khu BBQ'
+      };
+      const addedStays = managedStays
+        .filter(stay => !builtInNames.has(stay.name) && stay.status !== 'Đang ẩn')
+        .map(stay => ({
+          name: stay.name,
+          type: stay.type,
+          place: stay.place,
+          detail: stay.detail || `${Number(stay.maxGuests) || 2} khách · ${Number(stay.singleBeds) || 0} giường đơn · ${Number(stay.doubleBeds) || Number(stay.beds) || 0} giường đôi`,
+          amenities: Array.isArray(stay.amenities) ? stay.amenities : [],
+          rating: 4.8,
+          price: Number(stay.price),
+          image: (Array.isArray(stay.images) && stay.images[0]) || stay.image || defaultStayImage,
+          path: `/stay/stay.html?stay=${encodeURIComponent(stay.name)}&rate=${encodeURIComponent(stay.price)}`,
+          ownerEmail: stay.ownerEmail || '',
+          badge: 'Chỗ ở mới',
+          features: (Array.isArray(stay.amenities) ? stay.amenities : [])
+            .map(amenity => amenityLabels[amenity])
+            .filter(Boolean)
+            .join(' · ') || stay.type
+        }));
+      let matches = [...stays, ...addedStays].filter(stay => {
+        const matchesPlace = !query || `${stay.place} ${stay.name}`.toLocaleLowerCase('vi').includes(query);
+        const matchesType = !selectedTypes.length || selectedTypes.includes(stay.type);
+        const matchesAmenities = selectedAmenities.every(amenity => stay.amenities.includes(amenity));
+        const matchesPrice = price === 'all' || (price === 'low' && stay.price < 1000000) || (price === 'mid' && stay.price >= 1000000 && stay.price <= 2000000) || (price === 'high' && stay.price > 2000000);
+        return matchesPlace && matchesType && matchesAmenities && matchesPrice;
+      });
+      const sort = document.querySelector('#sortBy').value;
+      if (sort === 'price-asc') matches.sort((a, b) => a.price - b.price);
+      if (sort === 'price-desc') matches.sort((a, b) => b.price - a.price);
+      if (sort === 'rating') matches.sort((a, b) => b.rating - a.rating);
+      document.querySelector('#resultCount').textContent = `${matches.length} chỗ ở`;
+      document.querySelector('#resultHint').textContent = query ? ` · Kết quả cho “${destination.value.trim()}”` : ' · Gợi ý cho bạn';
+      const results = document.querySelector('#stayResults');
+      if (!matches.length) {
+        results.innerHTML = '<div class="panel empty-results" style="grid-column:1/-1"><div style="font-size:38px">⌕</div><h2>Chưa tìm thấy chỗ ở phù hợp</h2><p style="color:var(--color-muted)">Thử đổi địa điểm hoặc nới bộ lọc để xem thêm lựa chọn.</p><button class="btn btn-outline" id="emptyClear" type="button">Xóa bộ lọc</button></div>';
+        document.querySelector('#emptyClear').addEventListener('click', clearFilters);
+        return;
+      }
+      const checkinVal = document.querySelector('#checkin').value;
+      const checkoutVal = document.querySelector('#checkout').value;
+
+      results.innerHTML = matches.map(stay => {
+        const stayQuery = new URLSearchParams({
+          stay: stay.name,
+          id: stay._id || stay.id || '',
+          rate: stay.price
+        });
+        if (checkinVal) stayQuery.set('checkin', checkinVal);
+        if (checkoutVal) stayQuery.set('checkout', checkoutVal);
+        const stayUrl = `/stay/stay.html?${stayQuery.toString()}`;
+
+        return `<article class="stay-card"><a href="${stayUrl}"><div class="stay-image" style="background-image:url('${getStayImage(stay)}')"><span class="badge">${OD.escape(stay.badge)}</span><button class="favorite" type="button" aria-label="Lưu ${OD.escape(stay.name)}">♡</button></div><div class="stay-info"><div class="stay-top"><h3 class="stay-title">${OD.escape(stay.name)}</h3><span class="rating">★ ${stay.rating}</span></div><p class="stay-location">${OD.escape(stay.place)} · ${OD.escape(stay.detail)}</p><div class="stay-bottom"><span>${OD.escape(stay.features)}</span><span class="stay-price">${stay.price.toLocaleString('vi-VN')}đ <small>/ đêm</small></span></div></div></a></article>`;
+      }).join('');
+    }
+
+    function clearFilters() {
+      form.reset();
+      destination.value = '';
+      document.querySelectorAll('input[name="type"],input[name="amenity"]').forEach(input => input.checked = false);
+      document.querySelector('input[name="price"][value="all"]').checked = true;
+      document.querySelector('#sortBy').value = 'recommended';
+      renderResults();
+    }
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const start = document.querySelector('#checkin').value;
+      const end = document.querySelector('#checkout').value;
+      if (start && end && end <= start) {
+        document.querySelector('#checkout').setCustomValidity('Ngày trả phòng phải sau ngày nhận phòng.');
+        document.querySelector('#checkout').reportValidity();
+        document.querySelector('#checkout').setCustomValidity('');
+        return;
+      }
+      const next = new URLSearchParams();
+      if (destination.value.trim()) next.set('destination', destination.value.trim());
+      if (start) next.set('checkin', start);
+      if (end) next.set('checkout', end);
+      renderResults();
+    });
+    document.querySelectorAll('input[name="type"],input[name="price"],input[name="amenity"]').forEach(input => input.addEventListener('change', renderResults));
+    document.querySelector('#sortBy').addEventListener('change', renderResults);
+    destination.addEventListener('input', renderResults);
+    document.querySelector('#clearFilters').addEventListener('click', clearFilters);
+    document.querySelector('#stayResults').addEventListener('click', event => {
+      const favorite = event.target.closest('.favorite');
+      if (!favorite) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const name = favorite.getAttribute('aria-label').replace('Lưu ', '');
+      const favorites = OD.get('odauFavorites', []);
+      const next = favorites.includes(name) ? favorites.filter(item => item !== name) : [...favorites, name];
+      OD.set('odauFavorites', next);
+      favorite.textContent = next.includes(name) ? '♥' : '♡';
+      favorite.style.color = next.includes(name) ? 'var(--color-heart)' : 'var(--color-text)';
+    });
+    renderResults();
+
+    // Tự động đồng bộ chỗ ở từ MongoDB Atlas qua API
+    if (window.OD_API && typeof window.OD_API.getStays === 'function') {
+      window.OD_API.getStays({ includeHidden: false }).then(res => {
+        if (res && res.stays && res.stays.length) {
+          res.stays.forEach(dbStay => {
+            const existing = stays.find(s => s.name === dbStay.name);
+            if (!existing) {
+              stays.push({
+                name: dbStay.name,
+                type: dbStay.type,
+                place: dbStay.place,
+                detail: dbStay.detail || `${Number(dbStay.maxGuests) || 2} khách · ${Number(dbStay.beds) || 1} giường`,
+                maxGuests: dbStay.maxGuests,
+                beds: dbStay.beds,
+                singleBeds: dbStay.singleBeds,
+                doubleBeds: dbStay.doubleBeds,
+                amenities: dbStay.amenities || [],
+                rating: dbStay.rating || 4.8,
+                price: Number(dbStay.price),
+                image: dbStay.image || defaultStayImage,
+                path: dbStay.path || `/stay/stay.html?stay=${encodeURIComponent(dbStay.name)}&rate=${encodeURIComponent(dbStay.price)}`,
+                badge: dbStay.badge || 'Mới',
+                features: dbStay.features || ''
+              });
+            }
+          });
+          renderResults();
+        }
+      }).catch(() => {});
+    }
+
+  </script>
+</body>
+
+</html>

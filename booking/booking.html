@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Xác nhận đặt phòng — Ở Đâu?</title>
+  <meta name="description" content="Hoàn tất thông tin đặt chỗ lưu trú, áp dụng mã giảm giá và chọn phương thức thanh toán demo.">
+  <link rel="stylesheet" href="../theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+
+  <script src="../api.js"></script>
+  <script src="../site.js"></script>
+  <script src="../components/site-layout.js"></script>
+</head>
+
+<body>
+  <site-header></site-header>
+  <main class="container">
+    <section class="page-top">
+      <div class="eyebrow" style="color:var(--color-primary)">Bước cuối cùng</div>
+      <h1>Xác nhận chuyến đi</h1>
+      <p>Kiểm tra thông tin, lịch lưu trú và phương thức thanh toán.</p>
+    </section>
+    <div class="content-grid">
+      <section>
+        <form id="bookingForm">
+          <div class="panel" style="margin-bottom:18px">
+            <h2 style="font-size:22px">Thông tin người đặt</h2>
+            <div class="form-grid">
+              <div class="form-field"><label for="guestName">Họ và tên</label><input id="guestName" autocomplete="name" minlength="2" maxlength="80" placeholder="Nguyễn Minh Anh" required></div>
+              <div class="form-field"><label for="phone">Số điện thoại</label><input id="phone" type="tel" autocomplete="tel" pattern="[0-9+() .-]{8,20}" maxlength="20" placeholder="09xx xxx xxx" required></div>
+              <div class="form-field full"><label for="email">Email nhận xác nhận</label><input id="email" type="email" autocomplete="email" maxlength="150" placeholder="ban@email.com" required></div>
+              <div class="form-field"><label for="arrival">Nhận phòng</label><input id="arrival" type="date" required></div>
+              <div class="form-field"><label for="checkinTime">Giờ nhận phòng (24 giờ)</label><select id="checkinTime" required></select></div>
+              <div class="form-field"><label for="departure">Trả phòng</label><input id="departure" type="date" required></div>
+              <div class="form-field"><label for="checkoutTime">Giờ trả phòng (24 giờ)</label><select id="checkoutTime" required></select></div>
+              <p id="dateAvailability" class="notice full" role="status" style="margin:0">Chọn ngày và giờ; lịch giữa hai khách cần cách nhau ít nhất 2 tiếng để dọn dẹp.</p>
+              <div class="form-field"><label for="guests">Số khách</label><select id="guests">
+                  <option>2 khách</option>
+                  <option>1 khách</option>
+                  <option>3 khách</option>
+                  <option>4 khách</option>
+                  <option>5 khách</option>
+                  <option>6 khách</option>
+                </select></div>
+              <div class="form-field"><label for="note">Ghi chú cho chủ nhà</label><input id="note" maxlength="300" placeholder="Ví dụ: dự kiến đến lúc 15:00"></div>
+                <div class="form-field full">
+                  <label style="display:flex;align-items:center;gap:8px"><input id="invoiceRequested" type="checkbox"> Tôi cần xuất hóa đơn đỏ (VAT)</label>
+                </div>
+                <div id="invoiceFields" class="form-grid full" hidden>
+                  <div class="form-field"><label for="invoiceCompanyName">Tên công ty / người mua</label><input id="invoiceCompanyName" maxlength="150" autocomplete="organization"></div>
+                  <div class="form-field"><label for="invoiceTaxCode">Mã số thuế</label><input id="invoiceTaxCode" maxlength="30" autocomplete="off"></div>
+                  <div class="form-field full"><label for="invoiceAddress">Địa chỉ xuất hóa đơn</label><input id="invoiceAddress" maxlength="250" autocomplete="street-address"></div>
+                  <div class="form-field full"><label for="invoiceEmail">Email nhận hóa đơn</label><input id="invoiceEmail" type="email" maxlength="150" autocomplete="email"></div>
+                </div>
+            </div>
+          </div>
+          <div class="panel" style="margin-bottom:18px">
+            <h2 style="font-size:22px">Phương thức thanh toán</h2>
+            <label class="filter-option" style="padding:14px;border:1px solid var(--color-border);border-radius:var(--radius);color:var(--color-text)"><input type="radio" name="payment" value="Chuyển khoản ngân hàng" checked> Chuyển khoản ngân hàng</label>
+            <label class="filter-option" style="padding:14px;border:1px solid var(--color-border);border-radius:var(--radius);color:var(--color-text)"><input type="radio" name="payment" value="Thanh toán khi nhận phòng (COD)"> Thanh toán khi nhận phòng (COD)</label>
+            <label class="filter-option" style="padding:14px;border:1px solid var(--color-border);border-radius:var(--radius);color:var(--color-text)"><input type="radio" name="payment" value="Thanh toán sandbox"> Thẻ thanh toán sandbox <span style="color:var(--color-muted)">· giao dịch giả lập</span></label>
+            <div class="notice" style="margin-top:12px">Nếu chọn chuyển khoản, mã QR sẽ xuất hiện sau khi xác nhận đặt phòng. Thanh toán cần được đối soát thủ công.</div>
+          </div>
+          <div class="panel">
+            <h2 style="font-size:22px">Mã ưu đãi</h2>
+            <div style="display:flex;gap:10px"><input id="coupon" aria-label="Mã giảm giá" maxlength="30" placeholder="Nhập mã CHILL10" style="flex:1;min-width:0;border:1px solid var(--color-border);padding:12px;border-radius:var(--radius)"><button id="applyCoupon" type="button" class="btn btn-outline">Áp dụng</button></div>
+            <p id="couponMessage" style="font-size:13px;color:var(--color-muted);margin:10px 0 0" role="status">Dùng mã CHILL10 để giảm 10% giá phòng.</p>
+          </div>
+        </form>
+      </section>
+      <aside class="panel booking-card">
+        <div id="stayImageCard" style="height:145px;border-radius:var(--radius);background:url('https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?auto=format&fit=crop&w=900&q=85') center/cover"></div>
+        <h2 id="stayName" style="font-size:20px;margin:17px 0 4px">Nhà bên rừng thông</h2>
+        <p id="bookingDates" style="color:var(--color-muted);font-size:13px;margin-bottom:18px">Chọn lịch lưu trú của bạn</p>
+        <div class="summary-line"><span id="nightMath">1.250.000đ × 1 đêm</span><span id="roomSubtotal">1.250.000đ</span></div>
+        <div class="summary-line"><span>Phí dịch vụ</span><span id="serviceFee">50.000đ</span></div>
+        <div class="summary-line" id="discountLine" style="display:none;color:var(--color-primary)"><span>Mã CHILL10</span><span id="discountValue">−0đ</span></div>
+        <div class="summary-line total"><span>Tổng cộng</span><span id="totalPrice">1.300.000đ</span></div>
+        <button form="bookingForm" class="btn" type="submit" style="width:100%;margin-top:12px">Xác nhận đặt phòng</button>
+        <p style="font-size:11px;color:var(--color-muted);text-align:center;line-height:1.5">Bằng việc đặt chỗ, bạn đồng ý với chính sách lưu trú của chủ nhà.</p>
+      </aside>
+    </div>
+  </main>
+  <dialog id="bankTransferDialog" class="booking-confirmation-dialog bank-transfer-dialog" aria-labelledby="bankTransferTitle">
+    <h2 id="bankTransferTitle">Quét mã để chuyển khoản</h2>
+    <p>Vui lòng chuyển đúng số tiền và nội dung bên dưới.</p>
+    <p id="qrReadyMessage" class="bank-transfer-instructions">Chọn ngày nhận phòng và trả phòng để tạo mã QR đúng số tiền.</p>
+    <img id="bankTransferQr" alt="Mã QR chuyển khoản Techcombank">
+    <div id="bankTransferInfo" class="bank-transfer-info" hidden>
+      <p><strong>Techcombank</strong> · 1833782388</p>
+      <p>Chủ tài khoản: NGUYEN TRONG KHUONG</p>
+      <p>Số tiền: <strong id="qrTransferAmount"></strong></p>
+      <p>Nội dung: <strong id="qrTransferMemo"></strong></p>
+    </div>
+    <p id="qrErrorMessage" class="bank-transfer-error" role="status" hidden>Không tải được mã QR. Bạn vẫn có thể chuyển khoản thủ công theo thông tin trên.</p>
+    <p class="bank-transfer-disclaimer">Sau khi chuyển, hãy báo đã chuyển khoản. Việc này chưa xác minh tiền đã vào tài khoản.</p>
+    <div class="booking-confirmation-actions">
+      <button id="cancelBankTransfer" class="btn btn-outline" type="button">Quay lại</button>
+      <button id="reportBankTransfer" class="btn" type="button">Tôi đã chuyển khoản</button>
+    </div>
+  </dialog>
+  <dialog id="bookingConfirmation" class="booking-confirmation-dialog" aria-labelledby="confirmationTitle">
+    <div class="booking-confirmation-icon" aria-hidden="true">✓</div>
+    <h2 id="confirmationTitle">Đặt phòng thành công!</h2>
+    <p>Mã đơn <strong id="confirmationOrderId"></strong></p>
+    <p id="confirmationPaymentNote" class="confirmation-payment-note"></p>
+    <div class="booking-confirmation-actions">
+      <a class="btn btn-outline" href="/index.html">Quay về trang chủ</a>
+      <a class="btn" href="/orders/orders.html">Xem chuyến đi của tôi</a>
+    </div>
+  </dialog>
+  <site-footer></site-footer>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const rates = {
+      'Nhà bên rừng thông': 1250000,
+      'Villa nhỏ bên sông': 2100000,
+      'Căn hộ hướng biển': 890000
+    };
+    const name = params.get('stay') || 'Nhà bên rừng thông';
+    const customRate = Number(params.get('rate'));
+    const rate = (Number.isFinite(customRate) && customRate > 0 && customRate <= 1000000000) ? customRate : (rates[name] || 1250000);
+    const arrival = document.querySelector('#arrival');
+    const departure = document.querySelector('#departure');
+    const checkinTime = document.querySelector('#checkinTime');
+    const checkoutTime = document.querySelector('#checkoutTime');
+    const invoiceRequested = document.querySelector('#invoiceRequested');
+    const invoiceFields = document.querySelector('#invoiceFields');
+    const user = OD.currentUser();
+    const managedStay = OD.get('odauAdminStays', []).find(property => property.name === name);
+    const ownerEmail = managedStay?.ownerEmail || '';
+    const maxGuests = Number(managedStay?.maxGuests)
+      || Number((String(managedStay?.detail || '').match(/(\d+)\s*khách/i) || [])[1])
+      || 6;
+    const dateAvailability = document.querySelector('#dateAvailability');
+    const orderId = 'OD' + Date.now().toString().slice(-7);
+    let discountApplied = false;
+    let pendingOrder = null;
+
+    function populateTimeOptions(select, selectedTime) {
+      select.innerHTML = Array.from({ length: 24 * 4 }, (_, index) => {
+        const hour = String(Math.floor(index / 4)).padStart(2, '0');
+        const minute = String((index % 4) * 15).padStart(2, '0');
+        const time = `${hour}:${minute}`;
+        return `<option value="${time}">${time}</option>`;
+      }).join('');
+      select.value = selectedTime;
+    }
+
+    populateTimeOptions(checkinTime, '14:00');
+    populateTimeOptions(checkoutTime, '11:00');
+
+    function localDate() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+
+    document.querySelector('#stayName').textContent = name;
+    const imageParam = params.get('image');
+    if (imageParam && document.querySelector('#stayImageCard')) {
+      document.querySelector('#stayImageCard').style.backgroundImage = `url('${imageParam}')`;
+    }
+    arrival.min = localDate();
+    departure.min = localDate();
+    arrival.value = params.get('arrival') || '';
+    departure.value = params.get('departure') || '';
+    if (arrival.value) departure.min = arrival.value;
+    document.querySelector('#guests').value = params.get('guests') || '2 khách';
+    const guestsSelect = document.querySelector('#guests');
+    [...guestsSelect.options].forEach(option => {
+      const guests = Number((option.value.match(/\d+/) || [])[0]);
+      option.disabled = guests > maxGuests;
+      option.hidden = guests > maxGuests;
+    });
+    if (Number((guestsSelect.value.match(/\d+/) || [])[0]) > maxGuests) {
+      guestsSelect.value = [...guestsSelect.options].find(option => !option.disabled)?.value || '';
+    }
+    if (user) {
+      document.querySelector('#guestName').value = user.name || '';
+      document.querySelector('#email').value = user.email || '';
+      document.querySelector('#phone').value = user.phone || '';
+    }
+
+    function getNights() {
+      if (!arrival.value || !departure.value) return 0;
+      const days = (new Date(`${departure.value}T00:00:00`) - new Date(`${arrival.value}T00:00:00`)) / 86400000;
+      return Number.isFinite(days) && days > 0 ? days : 0;
+    }
+
+    function toBookingMinutes(date, time, defaultTime) {
+      if (!date) return NaN;
+      const [year, month, day] = date.split('-').map(Number);
+      const [hours, minutes] = (time || defaultTime).split(':').map(Number);
+      if (![year, month, day, hours, minutes].every(Number.isFinite)) return NaN;
+      return Date.UTC(year, month - 1, day, hours, minutes) / 60000;
+    }
+
+    function getActiveBookings() {
+      return OD.get('odauOrders', []).filter(order =>
+        (order.stay || order.stayName) === name
+        && !['Đã hủy', 'cancelled'].includes(order.status)
+        && (order.arrival || order.checkin)
+        && (order.departure || order.checkout)
+      );
+    }
+
+    function isArrivalDateAvailable(date) {
+      if (OD.isStayDateUnavailable(name, date, ownerEmail)) return false;
+
+      const lastCheckinTime = toBookingMinutes(date, '23:45', '');
+      return getActiveBookings().every(order => {
+        const existingCheckout = order.departure || order.checkout;
+        if (existingCheckout !== date) return true;
+        const existingEnd = toBookingMinutes(existingCheckout, order.checkoutTime, '11:00');
+        return Number.isFinite(existingEnd) && existingEnd + 120 <= lastCheckinTime;
+      });
+    }
+
+    function isCheckinTimeAvailable(date, time) {
+      if (!isArrivalDateAvailable(date)) return false;
+      const start = toBookingMinutes(date, time, '');
+      if (!Number.isFinite(start)) return false;
+      const end = departure.value && checkoutTime.value
+        ? toBookingMinutes(departure.value, checkoutTime.value, '')
+        : NaN;
+      return getActiveBookings().every(order => {
+        const existingStart = toBookingMinutes(order.arrival || order.checkin, order.checkinTime, '14:00');
+        const existingEnd = toBookingMinutes(order.departure || order.checkout, order.checkoutTime, '11:00');
+        if (!Number.isFinite(existingStart) || !Number.isFinite(existingEnd)) return true;
+        if (start >= existingEnd) return start >= existingEnd + 120;
+        if (start >= existingStart) return false;
+        return !Number.isFinite(end) || (end > start && end + 120 <= existingStart);
+      });
+    }
+
+    function getAvailableCheckinTimes(date) {
+      return Array.from({ length: 24 * 4 }, (_, index) => {
+        const hour = String(Math.floor(index / 4)).padStart(2, '0');
+        const minute = String((index % 4) * 15).padStart(2, '0');
+        return `${hour}:${minute}`;
+      }).filter(time => isCheckinTimeAvailable(date, time));
+    }
+
+    function updateCheckinTimeOptions() {
+      if (!arrival.value) return;
+      const availableTimes = getAvailableCheckinTimes(arrival.value);
+      const previousTime = checkinTime.value;
+      checkinTime.innerHTML = availableTimes.length
+        ? availableTimes.map(time => `<option value="${time}">${time}</option>`).join('')
+        : '<option value="">Không có giờ nhận phòng khả dụng</option>';
+      checkinTime.value = availableTimes.includes(previousTime)
+        ? previousTime
+        : availableTimes.includes('14:00') ? '14:00' : (availableTimes[0] || '');
+    }
+
+    function isCleaningGapAvailable() {
+      const start = toBookingMinutes(arrival.value, checkinTime.value, '14:00');
+      const end = toBookingMinutes(departure.value, checkoutTime.value, '11:00');
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return false;
+
+      return getActiveBookings().every(order => {
+        const existingStart = toBookingMinutes(order.arrival || order.checkin, order.checkinTime, '14:00');
+        const existingEnd = toBookingMinutes(order.departure || order.checkout, order.checkoutTime, '11:00');
+        if (!Number.isFinite(existingStart) || !Number.isFinite(existingEnd)) return true;
+        return start >= existingEnd + 120 || end + 120 <= existingStart;
+      });
+    }
+
+    function updateDateAvailability() {
+      departure.min = arrival.value || localDate();
+      const latestDeparture = OD.getStayDepartureMax(name, arrival.value, ownerEmail);
+      if (latestDeparture) departure.max = latestDeparture;
+      else departure.removeAttribute('max');
+
+      if (arrival.value && !isArrivalDateAvailable(arrival.value)) {
+        dateAvailability.textContent = 'Ngày nhận phòng này không còn phòng trống hoặc chưa đủ 2 tiếng dọn dẹp sau khách trước.';
+        dateAvailability.style.color = 'var(--color-danger)';
+        return false;
+      }
+      if (arrival.value && !getAvailableCheckinTimes(arrival.value).length) {
+        dateAvailability.textContent = 'Ngày nhận phòng này không còn giờ khả dụng. Vui lòng chọn ngày khác.';
+        dateAvailability.style.color = 'var(--color-danger)';
+        return false;
+      }
+      if (arrival.value && departure.value && !OD.isStayDateRangeAvailable(name, arrival.value, departure.value, ownerEmail)) {
+        dateAvailability.textContent = 'Khoảng ngày bạn chọn không hợp lệ hoặc có ngày đã được đặt/bị khóa.';
+        dateAvailability.style.color = 'var(--color-danger)';
+        return false;
+      }
+      if (arrival.value && departure.value && !isCleaningGapAvailable()) {
+        dateAvailability.textContent = 'Lịch này không đủ khoảng dọn dẹp 2 tiếng giữa các khách. Vui lòng chọn giờ khác.';
+        dateAvailability.style.color = 'var(--color-danger)';
+        return false;
+      }
+      dateAvailability.textContent = arrival.value && departure.value
+        ? '✓ Lịch còn trống và đảm bảo tối thiểu 2 tiếng dọn dẹp giữa các khách.'
+        : 'Chọn khoảng ngày lưu trú.';
+      dateAvailability.style.color = arrival.value && departure.value ? 'var(--color-primary)' : 'inherit';
+      return true;
+    }
+
+    function updateSummary() {
+      const nights = getNights();
+      const subtotal = rate * nights;
+      const fee = 50000 * nights;
+      const discount = discountApplied ? Math.round(subtotal * 0.1) : 0;
+      const total = subtotal + fee - discount;
+      document.querySelector('#bookingDates').textContent = arrival.value && departure.value ? `${arrival.value} ${checkinTime.value} → ${departure.value} ${checkoutTime.value} · ${document.querySelector('#guests').value}` : 'Vui lòng chọn ngày nhận và trả phòng';
+      document.querySelector('#nightMath').textContent = `${rate.toLocaleString('vi-VN')}đ × ${nights || 0} đêm`;
+      document.querySelector('#roomSubtotal').textContent = `${subtotal.toLocaleString('vi-VN')}đ`;
+      document.querySelector('#serviceFee').textContent = `${fee.toLocaleString('vi-VN')}đ`;
+      document.querySelector('#discountLine').style.display = discountApplied ? 'flex' : 'none';
+      document.querySelector('#discountValue').textContent = `−${discount.toLocaleString('vi-VN')}đ`;
+      document.querySelector('#totalPrice').textContent = `${total.toLocaleString('vi-VN')}đ`;
+      updateBankTransferQr(total);
+    }
+
+    function updateBankTransferQr(total) {
+      const isBankTransfer = document.querySelector('input[name="payment"]:checked').value === 'Chuyển khoản ngân hàng';
+      if (!isBankTransfer) return;
+
+      const qr = document.querySelector('#bankTransferQr');
+      const readyMessage = document.querySelector('#qrReadyMessage');
+      const bankInfo = document.querySelector('#bankTransferInfo');
+      const errorMessage = document.querySelector('#qrErrorMessage');
+      const hasValidAmount = getNights() > 0 && Number.isSafeInteger(total) && total > 0;
+      readyMessage.hidden = hasValidAmount;
+      qr.hidden = !hasValidAmount;
+      bankInfo.hidden = !hasValidAmount;
+      errorMessage.hidden = true;
+      if (!hasValidAmount) {
+        qr.removeAttribute('src');
+        return;
+      }
+
+      const memo = `ODAU ${orderId}`;
+      const qrParams = new URLSearchParams({
+        amount: String(total),
+        addInfo: memo,
+        accountName: 'NGUYEN TRONG KHUONG'
+      });
+      qr.src = `https://img.vietqr.io/image/970407-1833782388-compact2.png?${qrParams.toString()}`;
+      document.querySelector('#qrTransferAmount').textContent = `${total.toLocaleString('vi-VN')}đ`;
+      document.querySelector('#qrTransferMemo').textContent = memo;
+    }
+
+    arrival.addEventListener('change', () => {
+      if (pendingOrder) return;
+      if (departure.value && departure.value <= arrival.value) departure.value = '';
+      updateCheckinTimeOptions();
+      updateDateAvailability();
+      updateSummary();
+    });
+    departure.addEventListener('change', () => {
+      if (!pendingOrder) {
+        updateCheckinTimeOptions();
+        updateDateAvailability();
+        updateSummary();
+      }
+    });
+    [checkinTime, checkoutTime].forEach(input => input.addEventListener('change', () => {
+      if (!pendingOrder) {
+        updateCheckinTimeOptions();
+        updateDateAvailability();
+        updateSummary();
+      }
+    }));
+    invoiceRequested.addEventListener('change', () => {
+      invoiceFields.hidden = !invoiceRequested.checked;
+      ['invoiceCompanyName', 'invoiceTaxCode', 'invoiceAddress'].forEach(id => {
+        document.querySelector(`#${id}`).required = invoiceRequested.checked;
+      });
+      document.querySelector('#invoiceEmail').required = invoiceRequested.checked;
+    });
+    document.querySelector('#guests').addEventListener('change', () => {
+      if (!pendingOrder) updateSummary();
+    });
+    document.querySelectorAll('input[name="payment"]').forEach(input => input.addEventListener('change', () => {
+      if (!pendingOrder) updateSummary();
+    }));
+    updateCheckinTimeOptions();
+    OD.attachStayDatePickers(arrival, departure, name, ownerEmail, date => getAvailableCheckinTimes(date).length > 0);
+    document.querySelector('#bankTransferQr').addEventListener('error', () => {
+      document.querySelector('#bankTransferQr').hidden = true;
+      document.querySelector('#qrErrorMessage').hidden = false;
+    });
+    document.querySelector('#applyCoupon').addEventListener('click', () => {
+      const message = document.querySelector('#couponMessage');
+      if (document.querySelector('#coupon').value.trim().toUpperCase() === 'CHILL10') {
+        discountApplied = true;
+        message.textContent = '✓ Đã áp dụng mã giảm 10% giá phòng.';
+        message.style.color = 'var(--color-primary)';
+      } else {
+        discountApplied = false;
+        message.textContent = 'Mã chưa đúng. Hãy thử CHILL10.';
+        message.style.color = 'var(--color-danger)';
+      }
+      if (!pendingOrder) updateSummary();
+    });
+
+    function saveOrder(order) {
+      const orders = OD.get('odauOrders', []);
+      orders.unshift(order);
+      OD.set('odauOrders', orders);
+      if (window.OD_API && typeof window.OD_API.createOrder === 'function') {
+        window.OD_API.createOrder({
+          stayName: order.stay,
+          guestName: order.guest,
+          guestEmail: order.email,
+          phone: order.phone,
+          checkin: order.arrival,
+          checkout: order.departure,
+          checkinTime: order.checkinTime,
+          checkoutTime: order.checkoutTime,
+          nights: getNights(),
+          guests: order.guests,
+          total: order.total,
+          paymentMethod: order.payment,
+          note: order.note,
+          invoiceRequested: order.invoiceRequested,
+          invoiceInfo: order.invoiceInfo,
+          ownerEmail: order.ownerEmail
+        }).catch(err => console.log('[MongoDB] Lỗi lưu đơn hàng:', err.message));
+      }
+    }
+
+    function showBookingConfirmation(order, paymentNote = '') {
+      document.querySelector('#confirmationTitle').textContent = paymentNote
+        ? 'Đã ghi nhận yêu cầu đặt phòng'
+        : 'Đặt phòng thành công!';
+      document.querySelector('#confirmationOrderId').textContent = order.id;
+      document.querySelector('#confirmationPaymentNote').textContent = paymentNote;
+      document.querySelector('#bookingConfirmation').showModal();
+      document.querySelector('button[form="bookingForm"]').disabled = true;
+    }
+
+    function cancelPendingTransfer() {
+      pendingOrder = null;
+      document.querySelector('button[form="bookingForm"]').disabled = false;
+    }
+
+    document.querySelector('#cancelBankTransfer').addEventListener('click', () => {
+      document.querySelector('#bankTransferDialog').close();
+      cancelPendingTransfer();
+    });
+    document.querySelector('#bankTransferDialog').addEventListener('cancel', cancelPendingTransfer);
+
+    document.querySelector('#reportBankTransfer').addEventListener('click', () => {
+      if (!pendingOrder) return;
+      pendingOrder.paymentStatus = 'Khách báo đã chuyển khoản - chờ đối soát';
+      saveOrder(pendingOrder);
+      const order = pendingOrder;
+      pendingOrder = null;
+      document.querySelector('#bankTransferDialog').close();
+      showBookingConfirmation(order, 'Bạn đã báo chuyển khoản. Đơn đang chờ đối soát thủ công; thao tác này chưa xác nhận tiền đã vào tài khoản.');
+    });
+
+    document.querySelector('#bookingForm').addEventListener('submit', event => {
+      event.preventDefault();
+      if (pendingOrder) return;
+      const form = event.currentTarget;
+      if (!form.reportValidity()) return;
+      if (!updateDateAvailability()) return;
+      if (!getNights()) {
+        departure.setCustomValidity('Ngày trả phòng phải sau ngày nhận phòng.');
+        departure.reportValidity();
+        departure.setCustomValidity('');
+        return;
+      }
+      if (!isCleaningGapAvailable()) {
+        dateAvailability.textContent = 'Lịch này không đủ khoảng dọn dẹp 2 tiếng giữa các khách. Vui lòng chọn giờ khác.';
+        dateAvailability.style.color = 'var(--color-danger)';
+        return;
+      }
+      const nights = getNights();
+      const order = {
+        id: orderId,
+        stay: name,
+        arrival: arrival.value,
+        departure: departure.value,
+        checkinTime: checkinTime.value,
+        checkoutTime: checkoutTime.value,
+        guests: document.querySelector('#guests').value,
+        total: rate * nights + 50000 * nights - (discountApplied ? Math.round(rate * nights * 0.1) : 0),
+        status: 'Chờ xác nhận',
+        payment: document.querySelector('input[name="payment"]:checked').value,
+        paymentStatus: document.querySelector('input[name="payment"]:checked').value === 'Chuyển khoản ngân hàng'
+          ? 'Khách báo đã chuyển khoản - chờ đối soát'
+          : 'Chưa thanh toán',
+        ownerEmail: OD.get('odauAdminStays', []).find(property => property.name === name)?.ownerEmail || '',
+        accountEmail: user?.email || document.querySelector('#email').value.trim().toLowerCase(),
+        guest: document.querySelector('#guestName').value.trim(),
+        email: document.querySelector('#email').value.trim().toLowerCase(),
+        phone: document.querySelector('#phone').value.trim(),
+        note: document.querySelector('#note').value.trim(),
+        invoiceRequested: invoiceRequested.checked,
+        invoiceInfo: invoiceRequested.checked ? {
+          companyName: document.querySelector('#invoiceCompanyName').value.trim(),
+          taxCode: document.querySelector('#invoiceTaxCode').value.trim(),
+          address: document.querySelector('#invoiceAddress').value.trim(),
+          email: document.querySelector('#invoiceEmail').value.trim().toLowerCase()
+        } : null,
+        created: new Date().toISOString()
+      };
+      if (order.payment === 'Chuyển khoản ngân hàng') {
+        pendingOrder = order;
+        document.querySelector('button[form="bookingForm"]').disabled = true;
+        document.querySelector('#bankTransferDialog').showModal();
+        return;
+      }
+      saveOrder(order);
+      showBookingConfirmation(order);
+    });
+    updateDateAvailability();
+    updateSummary();
+
+  </script>
+</body>
+
+</html>

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Căn hộ hướng biển — Ở Đâu?</title>
+  <meta name="description" content="Căn hộ nghỉ dưỡng có view biển Mỹ Khê, tiện nghi hiện đại và vị trí thuận tiện ở Đà Nẵng.">
+  <link rel="stylesheet" href="../../theme.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  
+
+  <script src="../../api.js"></script>
+  <script src="../../site.js"></script>
+  <script src="../../components/site-layout.js"></script>
+</head>
+
+<body>
+  <header class="site-header" data-site-header></header>
+  <main class="container">
+    <div class="page-top"><a class="text-link" href="/search/search.html">← Quay lại kết quả tìm kiếm</a>
+      <h1>Căn hộ hướng biển</h1>
+      <p>★ 4.88 · 64 đánh giá &nbsp; · &nbsp; 📍 Mỹ Khê, Đà Nẵng</p>
+    </div>
+    <div class="detail-gallery"><img src="https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=85" alt="Căn hộ sáng và hiện đại"><img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=700&q=85" alt="Phòng khách căn hộ"><img src="https://images.unsplash.com/photo-1600607687920-4e2a09cf159d?auto=format&fit=crop&w=700&q=85" alt="Phòng ngủ tiện nghi"><img src="https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=1200&q=85" alt="Không gian căn hộ nghỉ dưỡng"></div>
+    <div class="content-grid">
+      <section>
+        <div class="panel" style="margin-bottom:18px">
+          <h2 style="font-size:23px">Căn hộ studio · Chủ nhà Khánh</h2>
+          <p style="color:var(--color-muted)">2 khách · Studio · 1 giường · 1 phòng tắm</p>
+          <p style="line-height:1.8;color:var(--color-muted)">Căn hộ hiện đại nhìn ra biển Mỹ Khê, lý tưởng cho chuyến đi đôi. Thức dậy ngắm bình minh, dạo biển vài bước chân và tận hưởng mọi tiện nghi như ở nhà.</p>
+          <div class="notice">✦ Cách bãi biển 200m · Hồ bơi chung · Nhận phòng tự động</div>
+        </div>
+        <div class="panel">
+          <h2 style="font-size:22px">Tiện nghi nổi bật</h2>
+          <div class="amenities"><span>🌊 View biển</span><span>🏊 Hồ bơi chung</span><span>📶 Wifi tốc độ cao</span><span>🧺 Máy giặt</span><span>🍳 Bếp nhỏ</span><span>❄️ Điều hòa</span></div>
+        </div>
+      </section>
+      <aside class="panel booking-card">
+        <div class="booking-price">890.000đ <small>/ đêm</small></div>
+        <div class="summary-line"><span>★ 4.88 · 64 đánh giá</span><span>♡ Lưu</span></div>
+        <form id="bookingForm">
+          <div class="form-grid">
+            <div class="form-field"><label for="arrival">Nhận phòng</label><input id="arrival" type="date" required></div>
+            <div class="form-field"><label for="departure">Trả phòng</label><input id="departure" type="date" required></div>
+            <div class="form-field full"><label for="guests">Số khách</label><select id="guests">
+                <option>2 khách</option>
+                <option>1 khách</option>
+              </select></div>
+          </div>
+          <p id="availability" class="notice" style="margin-top:15px">Chọn ngày để kiểm tra phòng trống.</p><button class="btn" type="submit" style="width:100%; margin-top:14px">Kiểm tra & đặt phòng</button>
+        </form>
+      </aside>
+    </div>
+    <section id="checkoutPanel" class="panel" hidden style="margin:0 0 55px">
+      <div class="eyebrow" style="color:var(--color-primary)">Hoàn tất yêu cầu đặt phòng</div>
+      <h2 style="font-size:24px;margin:8px 0">Thông tin liên hệ</h2>
+      <p style="color:var(--color-muted)">Căn hộ hướng biển · <span id="checkoutDates"></span></p>
+      <form id="checkoutForm" class="form-grid">
+        <div class="form-field"><label for="guestName">Họ và tên</label><input id="guestName" required minlength="2" maxlength="80"></div>
+        <div class="form-field"><label for="guestPhone">Số điện thoại</label><input id="guestPhone" required type="tel" pattern="[0-9+() .-]{8,20}" maxlength="20"></div>
+        <div class="form-field full"><label for="guestEmail">Email nhận xác nhận</label><input id="guestEmail" required type="email" maxlength="150"></div>
+        <div class="form-field full"><label for="paymentMethod">Phương thức thanh toán</label><select id="paymentMethod"><option>Thanh toán khi nhận phòng (COD)</option><option>Chuyển khoản ngân hàng (demo)</option><option>Thanh toán sandbox (demo)</option></select></div>
+        <div class="form-field full"><button class="btn" type="submit">Gửi yêu cầu đặt phòng</button></div>
+      </form>
+      <p id="checkoutMessage" class="notice" role="status" hidden style="margin-top:18px"></p>
+    </section>
+  </main>
+  <footer class="site-footer" data-site-footer></footer>
+  <script>
+    const start = document.querySelector('#arrival'),
+      end = document.querySelector('#departure'),
+      notice = document.querySelector('#availability');
+    const stayName = 'Căn hộ hướng biển';
+    const ownerEmail = OD.get('odauAdminStays', []).find(property => property.name === stayName)?.ownerEmail || '';
+    const today = new Date().toISOString().slice(0, 10);
+    start.min = today;
+    end.min = today;
+    function updateDepartureLimit() {
+      end.min = start.value || today;
+      const latestDeparture = OD.getStayDepartureMax(stayName, start.value, ownerEmail);
+      if (latestDeparture) end.max = latestDeparture;
+      else end.removeAttribute('max');
+    }
+    function validStayDateRange() {
+      return OD.isStayDateRangeAvailable(stayName, start.value, end.value, ownerEmail);
+    }
+    function validateDateSelection() {
+      if (start.value && OD.isStayDateUnavailable(stayName, start.value, ownerEmail)) {
+        start.value = '';
+        end.value = '';
+        notice.textContent = 'Ngày nhận phòng này đã được đặt hoặc bị chủ nhà khóa. Vui lòng chọn ngày khác.';
+        updateDepartureLimit();
+        return;
+      }
+      if (end.value && OD.isStayDateUnavailable(stayName, end.value, ownerEmail)) {
+        end.value = '';
+        notice.textContent = 'Ngày trả phòng này đã được đặt hoặc bị chủ nhà khóa. Vui lòng chọn ngày khác.';
+        updateDepartureLimit();
+        return;
+      }
+      updateDepartureLimit();
+      if (start.value && end.value) {
+        if (validStayDateRange()) notice.textContent = '✓ Còn phòng trong khoảng ngày bạn chọn.';
+        else {
+          end.value = '';
+          notice.textContent = 'Khoảng ngày bạn chọn có ngày đã được đặt/bị khóa hoặc không hợp lệ.';
+        }
+      } else if (!notice.textContent.includes('đã được đặt')) {
+        notice.textContent = 'Chọn ngày để kiểm tra phòng trống.';
+      }
+    }
+    start.addEventListener('change', () => {
+      validateDateSelection();
+    });
+    end.addEventListener('change', validateDateSelection);
+    OD.attachStayDatePickers(start, end, stayName, ownerEmail);
+    updateDepartureLimit();
+    document.querySelector('#bookingForm').addEventListener('submit', event => {
+      event.preventDefault();
+      if (validStayDateRange()) {
+        const query = new URLSearchParams({
+          stay: 'Căn hộ hướng biển',
+          rate: 890000,
+          arrival: start.value,
+          departure: end.value,
+          guests: document.querySelector('#guests').value,
+          image: 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1200&q=85'
+        });
+        window.location.href = `/booking/booking.html?${query.toString()}`;
+      } else {
+        notice.textContent = 'Vui lòng chọn khoảng ngày hợp lệ, không bao gồm ngày đã được đặt hoặc bị khóa.';
+      }
+    });
+  </script>
+  <script>
+    document.querySelector('#checkoutForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!event.currentTarget.reportValidity()) return;
+
+      const nights = (new Date(`${end.value}T00:00:00`) - new Date(`${start.value}T00:00:00`)) / 86400000;
+      if (!validStayDateRange() || !Number.isFinite(nights) || nights <= 0) {
+        notice.textContent = 'Khoảng ngày bạn chọn không hợp lệ hoặc có ngày đã được đặt/bị khóa.';
+        notice.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+      const order = {
+        id: `OD${Date.now().toString().slice(-7)}`,
+        stay: 'Căn hộ hướng biển',
+        place: 'Đà Nẵng',
+        arrival: start.value,
+        departure: end.value,
+        guests: document.querySelector('#guests').value,
+        total: 890000 * nights + 50000 * nights,
+        status: 'Chờ xác nhận',
+        payment: document.querySelector('#paymentMethod').value,
+        ownerEmail: OD.get('odauAdminStays', []).find(property => property.name === 'Căn hộ hướng biển')?.ownerEmail || '',
+        accountEmail: OD.currentUser()?.email || document.querySelector('#guestEmail').value.trim().toLowerCase(),
+        guest: document.querySelector('#guestName').value.trim(),
+        phone: document.querySelector('#guestPhone').value.trim(),
+        email: document.querySelector('#guestEmail').value.trim().toLowerCase(),
+        created: new Date().toISOString()
+      };
+      const message = document.querySelector('#checkoutMessage');
+      try {
+        await OD.createOrder(order);
+      } catch (error) {
+        message.hidden = false;
+        message.style.color = 'var(--color-danger)';
+        message.textContent = `Không thể tạo đơn đặt phòng: ${error.message}`;
+        return;
+      }
+      message.hidden = false;
+      message.innerHTML = `✓ Đã gửi yêu cầu đặt phòng. Mã đơn <strong>${order.id}</strong>. <a class="text-link" href="/orders/orders.html">Xem đơn hàng →</a>`;
+      event.currentTarget.querySelector('button[type="submit"]').disabled = true;
+    });
+  </script>
+  <script>
+    const savedGuest = OD.currentUser();
+    if (savedGuest) {
+      document.querySelector('#guestName').value = savedGuest.name || '';
+      document.querySelector('#guestEmail').value = savedGuest.email || '';
+      document.querySelector('#guestPhone').value = savedGuest.phone || '';
+    }
+  </script>
+</body>
+
+</html>
