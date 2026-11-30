@@ -23,7 +23,7 @@ const readCart = () => {
 };
 const MAX_STAY_IMAGES = 5;
 const AVAILABLE_VOUCHERS = [{
-  code: 'CHILL10',
+  code: 'CHILL100',
   title: 'Giảm 10% giá phòng',
   description: 'Nhập mã khi xác nhận đặt phòng. Không áp dụng cho phí dịch vụ.',
   discountPercent: 10,
