@@ -111,7 +111,7 @@ router.post('/', async (req, res) => {
       path: path || '',
       badge: badge || 'Mới',
       features: features || 'Wifi · Bếp · Ban công',
-      ownerEmail: ownerEmail ? ownerEmail.trim().toLowerCase() : 'admin@odau.vn',
+      ownerEmail: ownerEmail ? ownerEmail.trim().toLowerCase() : 'admin@ditron.vn',
       status: 'active',
     });
 

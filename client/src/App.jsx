@@ -243,7 +243,7 @@ function Header() {
   return (
     <header className="site-header">
       <div className="header-inner">
-        <Link className="brand" to="/"><span className="brand-mark">Ở</span> Ở Đâu?</Link>
+        <Link className="brand" to="/"><span className="brand-mark">Đ</span> Đi Trốn</Link>
         <nav className="nav-links">
           <NavLink to="/search">Khám phá</NavLink>
           <NavLink to="/categories">Danh mục</NavLink>
@@ -267,14 +267,14 @@ function Header() {
 
 function Footer() {
   return <footer className="footer"><div className="container footer-inner">
-    <Link className="brand" to="/"><span className="brand-mark">Ở</span> Ở Đâu?</Link>
+    <Link className="brand" to="/"><span className="brand-mark">Đ</span> Đi Trốn</Link>
     <p>Tìm một nơi thật hợp để nghỉ ngơi và khám phá Việt Nam. · <span className="version-badge" style={{ fontWeight: 700, color: 'var(--green)' }}>Phiên bản 1.0</span></p>
   </div></footer>;
 }
 
 function Page({ title, children, className = '' }) {
   return <main className={`container page ${className}`}>
-    {title && <div className="page-heading"><p className="eyebrow">Ở ĐÂU? · LƯU TRÚ VIỆT NAM</p><h1>{title}</h1></div>}
+    {title && <div className="page-heading"><p className="eyebrow">Đi Trốn · LƯU TRÚ VIỆT NAM</p><h1>{title}</h1></div>}
     {children}
   </main>;
 }
@@ -569,7 +569,7 @@ function StayPage() {
       <section className="stay-detail-content">
         <div className="stay-detail-panel">
           <div className="stay-detail-panel-heading">
-            <div><h2>{stay.type || 'Chỗ nghỉ'} · Chủ nhà trên Ở Đâu?</h2><p>{stay.detail || stay.place}</p></div>
+            <div><h2>{stay.type || 'Chỗ nghỉ'} · Chủ nhà trên Đi Trốn</h2><p>{stay.detail || stay.place}</p></div>
             {stay.badge && <span className="badge stay-detail-badge">{stay.badge}</span>}
           </div>
           <p className="stay-description">{stay.features || `Không gian nghỉ dưỡng thoải mái tại ${stay.place || 'Việt Nam'}, phù hợp cho chuyến đi tiếp theo của bạn.`}</p>
@@ -582,7 +582,7 @@ function StayPage() {
         <div className="stay-detail-panel host-panel">
           <h2>Gặp gỡ host của bạn</h2>
           <div className="host-summary-card"><span className="host-avatar">{(stay.ownerEmail || 'H').slice(0, 1).toUpperCase()}</span>
-            <div><strong>{stay.ownerEmail ? stay.ownerEmail.split('@')[0] : 'Chủ nhà'}</strong><p>Host trên Ở Đâu? · {stay.place}</p></div>
+            <div><strong>{stay.ownerEmail ? stay.ownerEmail.split('@')[0] : 'Chủ nhà'}</strong><p>Host trên Đi Trốn · {stay.place}</p></div>
           </div>
           <p>Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.</p>
         </div>
@@ -751,7 +751,7 @@ function BookingPage() {
   const bookingOrderId = `OD${Date.now().toString().slice(-7)}`;
   const qrUrl = `https://img.vietqr.io/image/970407-1833782388-compact2.png?${new URLSearchParams({
     amount: String(total),
-    addInfo: `ODAU ${transferReference}`,
+    addInfo: `DITRON ${transferReference}`,
     accountName: 'NGUYEN TRONG KHUONG',
   })}`;
 
@@ -1063,7 +1063,7 @@ function BookingPage() {
         <p><strong>Techcombank</strong> · 1833782388</p>
         <p>Chủ tài khoản: NGUYEN TRONG KHUONG</p>
         <p>Số tiền: <strong>{money(total)}</strong></p>
-        <p>Nội dung: <strong>ODAU {transferReference}</strong></p>
+        <p>Nội dung: <strong>DITRON {transferReference}</strong></p>
       </div>
       <p className="muted small">Sau khi chuyển, hãy báo đã chuyển khoản. Việc này chưa xác minh tiền đã vào tài khoản.</p>
       {error && <Notice error={error} />}
@@ -1196,7 +1196,7 @@ function OrdersPage() {
         completed: 'Đã hoàn thành',
       }[order.status] || order.status;
       return <article className="order-card customer-order-card" key={order._id}>
-        {stay.image ? <img className="order-stay-image" src={stay.image} alt={stay.name || order.stayName} /> : <div className="order-stay-image order-stay-placeholder">Ở Đâu?</div>}
+        {stay.image ? <img className="order-stay-image" src={stay.image} alt={stay.name || order.stayName} /> : <div className="order-stay-image order-stay-placeholder">Đi Trốn</div>}
         <div className="order-card-main">
           <p className="eyebrow">{order.orderCode || order._id}</p>
           <h2>{order.stayName}</h2>

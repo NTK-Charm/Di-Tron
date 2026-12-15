@@ -38,9 +38,9 @@ JSON và MongoDB là hai kho dữ liệu riêng biệt, không tự di chuyển/
 
 | Vai trò | Email | Mật khẩu |
 |---|---|---|
-| Quản trị viên | `admin@odau.vn` | `adminpassword123` |
-| Chủ nhà | `host@odau.vn` | `hostpassword123` |
-| Khách hàng | `guest@odau.vn` | `guestpassword123` |
+| Quản trị viên | `admin@ditron.vn` | `adminpassword123` |
+| Chủ nhà | `host@ditron.vn` | `hostpassword123` |
+| Khách hàng | `guest@ditron.vn` | `guestpassword123` |
 
 Đây là ứng dụng demo: chưa dùng cho thanh toán thật hoặc lưu dữ liệu cá nhân
 production. Hãy cấu hình `JWT_SECRET` riêng và rà soát xác thực/phân quyền

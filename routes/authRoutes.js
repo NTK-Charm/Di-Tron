@@ -3,7 +3,7 @@ const router = express.Router();
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'odau_secret_key_2025';
+const JWT_SECRET = process.env.JWT_SECRET || 'ditron_secret_key_2025';
 
 const publicUser = (user) => {
   const data = typeof user.toObject === 'function' ? user.toObject() : { ...user };

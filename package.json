@@ -1,7 +1,7 @@
 {
-  "name": "odau-homestay-marketplace",
+  "name": "di-tron",
   "version": "1.0.0",
-  "description": "Ở Đâu? - Marketplace Homestay & Nghỉ dưỡng với MongoDB Atlas và Node.js Express",
+  "description": "Đi Trốn - Marketplace Homestay & Nghỉ dưỡng với MongoDB Atlas và Node.js Express",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -18,7 +18,7 @@
     "express",
     "tmdt"
   ],
-  "author": "Ở Đâu?",
+  "author": "Đi Trốn",
   "license": "ISC",
   "dependencies": {
     "bcryptjs": "^2.4.3",

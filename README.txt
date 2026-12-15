@@ -1,4 +1,4 @@
-Ở ĐÂU? — MERN HOMESTAY MARKETPLACE
+Đi Trốn — MERN HOMESTAY MARKETPLACE
 
 TECH STACK
 - Frontend: React, Vite, React Router
@@ -15,9 +15,9 @@ CHẠY LOCAL
 
 Vite tự proxy các request /api tới Express tại http://localhost:3000.
 Dữ liệu demo được lưu trong data/*.json. Tài khoản mẫu:
-- Quản trị viên: admin@odau.vn / adminpassword123
-- Chủ nhà: host@odau.vn / hostpassword123
-- Khách hàng: guest@odau.vn / guestpassword123
+- Quản trị viên: admin@ditron.vn / adminpassword123
+- Chủ nhà: host@ditron.vn / hostpassword123
+- Khách hàng: guest@ditron.vn / guestpassword123
 
 BUILD & CHẠY PRODUCTION
    npm run build

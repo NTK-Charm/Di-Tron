@@ -1,5 +1,5 @@
 /**
- * Ở ĐÂU? - Shared Site Layout (Reusable Header & Footer Web Components)
+ * Đi Trốn - Shared Site Layout (Reusable Header & Footer Web Components)
  * Tái sử dụng Header và Footer trên toàn bộ website
  */
 
@@ -222,7 +222,7 @@
         <header class="site-header">
           <div class="header-inner">
             <a class="brand" href="${root}index.html">
-              <span class="brand-mark">⌂</span> ở đâu? ${subLabel}
+              <span class="brand-mark">⌂</span> Đi Trốn ${subLabel}
             </a>
             <nav class="nav-links">
               ${navLinksHtml}
@@ -265,9 +265,9 @@
         <footer class="site-footer">
           <div class="container footer-inner">
             <a class="brand" href="${root}index.html">
-              <span class="brand-mark">⌂</span> ở đâu?
+              <span class="brand-mark">⌂</span> Đi Trốn
             </a>
-            <span>© 2025 Ở Đâu? · Tìm một nơi để thuộc về.</span>
+            <span>© 2025 Đi Trốn · Tìm một nơi để thuộc về.</span>
             <div class="footer-links">
               <a href="${root}index.html">Trang chủ</a>
               <a href="${root}categories/categories.html">Danh mục</a>

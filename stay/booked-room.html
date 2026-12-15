@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Thông tin đơn đặt phòng — Ở Đâu?</title>
+  <title>Thông tin đơn đặt phòng — Đi Trốn</title>
   <meta name="description" content="Thông tin chi tiết chỗ nghỉ và lịch lưu trú đã đặt.">
   <link rel="stylesheet" href="../theme.css">
   <script src="../api.js"></script>
@@ -355,7 +355,7 @@
               <div id="guestAvatar" class="guest-avatar-circle">KH</div>
               <div>
                 <h3 id="guestName" style="margin:0; font-size:18px;">Khách lưu trú</h3>
-                <p id="guestAccountNote" style="font-size:12px; color:var(--color-muted); margin:4px 0 0;">Khách đặt qua nền tảng Ở Đâu?</p>
+                <p id="guestAccountNote" style="font-size:12px; color:var(--color-muted); margin:4px 0 0;">Khách đặt qua nền tảng Đi Trốn</p>
               </div>
             </div>
 
@@ -489,7 +489,7 @@
             <dl style="margin:0 0 10px;">
               <dt>Tổng thu từ khách</dt>
               <dd id="hostGrossTotal" style="font-weight:700;"></dd>
-              <dt>Phí sàn Ở Đâu? (10%)</dt>
+              <dt>Phí sàn Đi Trốn (10%)</dt>
               <dd id="hostCommission" style="color:var(--color-danger); font-weight:700;"></dd>
             </dl>
 
@@ -619,7 +619,7 @@
 
       if (isHostView) {
         // === GÓC NHÌN CHỦ NHÀ (HOST) ===
-        document.title = `Đơn đặt phòng #${orderCode} (Dành cho chủ nhà) — Ở Đâu?`;
+        document.title = `Đơn đặt phòng #${orderCode} (Dành cho chủ nhà) — Đi Trốn`;
         backLink.href = '/owner/owner.html';
         backLink.textContent = '← Quay lại Cổng chủ nhà (Quản lý đặt phòng)';
         
@@ -815,8 +815,8 @@
       }
       document.querySelector('#hostName').textContent = host;
       document.querySelector('#hostBadge').textContent = stay?.badge === 'Siêu host'
-        ? 'Siêu host trên Ở Đâu?'
-        : 'Chủ nhà trên Ở Đâu?';
+        ? 'Siêu host trên Đi Trốn'
+        : 'Chủ nhà trên Đi Trốn';
       document.querySelector('#hostRating').textContent = Number.isFinite(Number(stay?.rating))
         ? `★ ${Number(stay.rating).toFixed(2)}`
         : 'Mới';

@@ -26,7 +26,7 @@
     "path": "",
     "badge": "Mới",
     "features": "wifi · kitchen · parking · pool · bbq",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-25T22:51:04.173Z"
   },
@@ -57,7 +57,7 @@
     "path": "",
     "badge": "Mới",
     "features": "wifi · kitchen · parking",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-25T22:01:27.269Z",
     "blockedDates": []
@@ -87,7 +87,7 @@
     "path": "",
     "badge": "Mới",
     "features": "bbq",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-25T21:46:48.543Z"
   },
@@ -115,7 +115,7 @@
     "path": "",
     "badge": "Mới",
     "features": "wifi",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-25T21:45:54.225Z"
   },
@@ -136,7 +136,7 @@
     "path": "/stay/da-lat-nha-ben-rung/nha-ben-rung.html",
     "badge": "Được yêu thích",
     "features": "Wifi · Bếp · Ban công",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -158,7 +158,7 @@
     "path": "/stay/hoi-an-villa-ben-song/villa-ben-song.html",
     "badge": "Siêu host",
     "features": "Hồ bơi · Sân vườn · Bếp",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -179,7 +179,7 @@
     "path": "/stay/da-nang-can-ho-bien/can-ho-huong-bien.html",
     "badge": "Giá tốt",
     "features": "View biển · Hồ bơi · Bếp",
-    "ownerEmail": "admin@odau.vn",
+    "ownerEmail": "admin@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -199,7 +199,7 @@
     "path": "",
     "badge": "Mới",
     "features": "Săn mây · Lò sưởi · Ban công",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -220,7 +220,7 @@
     "path": "",
     "badge": "Được yêu thích",
     "features": "Xe đạp free · Bếp · Sân vườn",
-    "ownerEmail": "admin@odau.vn",
+    "ownerEmail": "admin@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -242,7 +242,7 @@
     "path": "",
     "badge": "Siêu host",
     "features": "View biển 360 · Bồn tắm · BBQ",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -262,7 +262,7 @@
     "path": "",
     "badge": "Trung tâm Phố Cổ",
     "features": "Ban công hoa · Gần Hồ Gươm · Yên tĩnh",
-    "ownerEmail": "admin@odau.vn",
+    "ownerEmail": "admin@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -285,7 +285,7 @@
     "path": "",
     "badge": "View Landmark 81",
     "features": "Hồ bơi tràn bờ · View thành phố · Bếp",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -307,7 +307,7 @@
     "path": "",
     "badge": "Sát biển",
     "features": "Buffet sáng · View vịnh biển · Spa",
-    "ownerEmail": "host@odau.vn",
+    "ownerEmail": "host@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   },
@@ -328,7 +328,7 @@
     "path": "",
     "badge": "Biển xanh trong",
     "features": "Gần Eo Gió · Hải sản tươi · Lặn ngắm san hô",
-    "ownerEmail": "admin@odau.vn",
+    "ownerEmail": "admin@ditron.vn",
     "status": "active",
     "createdAt": "2026-11-07T03:01:15.754Z"
   }

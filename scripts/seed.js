@@ -27,21 +27,21 @@ const seedData = async () => {
     await User.create([
       {
         name: 'Quản trị hệ thống',
-        email: 'admin@odau.vn',
+        email: 'admin@ditron.vn',
         password: 'adminpassword123',
         phone: '0901234567',
         role: 'admin',
       },
       {
         name: 'Chủ nhà Hoàng Nam',
-        email: 'host@odau.vn',
+        email: 'host@ditron.vn',
         password: 'hostpassword123',
         phone: '0987654321',
         role: 'owner',
       },
       {
         name: 'Nguyễn Minh Anh',
-        email: 'guest@odau.vn',
+        email: 'guest@ditron.vn',
         password: 'guestpassword123',
         phone: '0912345678',
         role: 'guest',
@@ -73,7 +73,7 @@ const seedData = async () => {
         path: '/stay/da-lat-nha-ben-rung/nha-ben-rung.html',
         badge: 'Được yêu thích',
         features: 'Wifi · Bếp · Ban công',
-        ownerEmail: 'host@odau.vn',
+        ownerEmail: 'host@ditron.vn',
         status: 'active',
       },
       {
@@ -88,7 +88,7 @@ const seedData = async () => {
         path: '/stay/hoi-an-villa-ben-song/villa-ben-song.html',
         badge: 'Siêu host',
         features: 'Hồ bơi · Sân vườn · Bếp',
-        ownerEmail: 'host@odau.vn',
+        ownerEmail: 'host@ditron.vn',
         status: 'active',
       },
       {
@@ -103,7 +103,7 @@ const seedData = async () => {
         path: '/stay/da-nang-can-ho-bien/can-ho-huong-bien.html',
         badge: 'Giá tốt',
         features: 'View biển · Hồ bơi · Bếp',
-        ownerEmail: 'admin@odau.vn',
+        ownerEmail: 'admin@ditron.vn',
         status: 'active',
       },
       {
@@ -118,7 +118,7 @@ const seedData = async () => {
         path: '',
         badge: 'Mới',
         features: 'Săn mây · Lò sưởi · Ban công',
-        ownerEmail: 'host@odau.vn',
+        ownerEmail: 'host@ditron.vn',
         status: 'active',
       },
       {
@@ -133,7 +133,7 @@ const seedData = async () => {
         path: '',
         badge: 'Được yêu thích',
         features: 'Xe đạp free · Bếp · Sân vườn',
-        ownerEmail: 'admin@odau.vn',
+        ownerEmail: 'admin@ditron.vn',
         status: 'active',
       },
       {
@@ -148,13 +148,13 @@ const seedData = async () => {
         path: '',
         badge: 'Siêu host',
         features: 'View biển 360 · Bồn tắm · BBQ',
-        ownerEmail: 'host@odau.vn',
+        ownerEmail: 'host@ditron.vn',
         status: 'active',
       },
     ]);
 
     console.log('\n🎉 Đã nạp thành công dữ liệu mẫu vào MongoDB Atlas:');
-    console.log('- 3 tài khoản (admin@odau.vn, host@odau.vn, guest@odau.vn)');
+    console.log('- 3 tài khoản (admin@ditron.vn, host@ditron.vn, guest@ditron.vn)');
     console.log('- 5 danh mục chỗ ở');
     console.log('- 6 homestay/villa/căn hộ\n');
 

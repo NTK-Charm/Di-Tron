@@ -36,7 +36,7 @@ app.get('/api/status', (req, res) => {
   const isMongo = getDBStatus();
   res.json({
     status: 'online',
-    appName: 'Ở Đâu? Homestay Marketplace',
+    appName: 'Đi Trốn Homestay Marketplace',
     databaseMode: isMongo ? 'MongoDB Atlas' : 'File Database (JSON)',
     mongoDBConnected: isMongo,
     dataPath: isMongo ? 'Cloud Atlas' : 'TMDT/data/',
@@ -57,7 +57,7 @@ if (fs.existsSync(clientBuild)) {
 // Khởi động Server
 app.listen(PORT, () => {
   console.log(`\n====================================================`);
-  console.log(`🚀 Ở ĐÂU? - Homestay Marketplace Server đang chạy!`);
+  console.log(`🚀 Đi Trốn - Homestay Marketplace Server đang chạy!`);
   console.log(`📍 Địa chỉ website: http://localhost:${PORT}`);
   console.log(`📡 API Endpoints:   http://localhost:${PORT}/api/stays`);
   console.log(`📊 Kiểm tra DB:     http://localhost:${PORT}/api/status`);

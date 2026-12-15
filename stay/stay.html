@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title id="pageTitle">Chi tiết chỗ ở — Ở Đâu?</title>
+  <title id="pageTitle">Chi tiết chỗ ở — Đi Trốn</title>
   <meta id="pageDescription" name="description" content="Khám phá homestay, villa và căn hộ nghỉ dưỡng độc đáo. Xem lịch trống và đặt phòng ngay.">
   <link rel="stylesheet" href="../theme.css">
   <script src="https://cdn.tailwindcss.com"></script>
@@ -167,7 +167,7 @@
                 <div class="host-avatar" id="hostAvatar" aria-hidden="true">H</div>
                 <div>
                   <h3 id="hostName">Chủ nhà</h3>
-                  <span class="host-badge" id="hostBadge">Host trên Ở Đâu?</span>
+                  <span class="host-badge" id="hostBadge">Host trên Đi Trốn</span>
                 </div>
               </div>
               <div class="host-facts">
@@ -458,10 +458,10 @@
       }
 
       // Điền thông tin lên giao diện
-      document.title = `${currentStay.name} — Ở Đâu?`;
+      document.title = `${currentStay.name} — Đi Trốn`;
       document.querySelector('#stayHeading').textContent = currentStay.name;
       document.querySelector('#stayMeta').textContent = `★ ${currentStay.rating || 4.9} · 128 đánh giá  ·  📍 ${currentStay.place}`;
-      document.querySelector('#hostHeading').textContent = `Toàn bộ ${currentStay.type} · Chủ nhà ${currentStay.ownerName || 'Ở Đâu?'}`;
+      document.querySelector('#hostHeading').textContent = `Toàn bộ ${currentStay.type} · Chủ nhà ${currentStay.ownerName || 'Đi Trốn'}`;
       const localHost = OD.get('odauUsers', []).find(user =>
         String(user.email || '').trim().toLowerCase() === String(currentStay.ownerEmail || '').trim().toLowerCase()
       );
@@ -478,8 +478,8 @@
       }
       document.querySelector('#hostName').textContent = hostName;
       document.querySelector('#hostBadge').textContent = currentStay.badge === 'Siêu host'
-        ? 'Siêu host trên Ở Đâu?'
-        : 'Chủ nhà trên Ở Đâu?';
+        ? 'Siêu host trên Đi Trốn'
+        : 'Chủ nhà trên Đi Trốn';
       document.querySelector('#hostRating').textContent = Number.isFinite(Number(currentStay.rating))
         ? `★ ${Number(currentStay.rating).toFixed(2)}`
         : 'Mới';

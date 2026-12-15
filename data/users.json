@@ -20,7 +20,7 @@
   {
     "_id": "user_admin_01",
     "name": "Quản trị hệ thống",
-    "email": "admin@odau.vn",
+    "email": "admin@ditron.vn",
     "password": "$2a$10$MxBYyao1EbvAVdjJw6VJa.njSf1ayqjZCTr6QIZVmDgW2EzHrIayG",
     "phone": "0901234567",
     "role": "admin",
@@ -29,7 +29,7 @@
   {
     "_id": "user_host_01",
     "name": "Chủ nhà KIm Long",
-    "email": "host@odau.vn",
+    "email": "host@ditron.vn",
     "password": "$2a$10$MxBYyao1EbvAVdjJw6VJa./TprPW5xuhafMNyNO48ohycL9iRT.lu",
     "phone": "0987654321",
     "role": "owner",
@@ -38,7 +38,7 @@
   {
     "_id": "user_guest_01",
     "name": "Nguyễn Minh Anh",
-    "email": "guest@odau.vn",
+    "email": "guest@ditron.vn",
     "password": "$2a$10$MxBYyao1EbvAVdjJw6VJa.e5gcVuvq5vZ6cs3v2LH8LcVnLEN86/i",
     "phone": "0912345678",
     "role": "guest",

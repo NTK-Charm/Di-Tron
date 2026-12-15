@@ -82,7 +82,7 @@ const staySchema = new mongoose.Schema({
   },
   ownerEmail: {
     type: String,
-    default: 'admin@odau.vn',
+    default: 'admin@ditron.vn',
     lowercase: true,
     trim: true,
   },

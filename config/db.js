@@ -10,7 +10,7 @@ const connectDB = async () => {
     console.warn('⚠️  CẢNH BÁO MONGODB ATLAS:');
     console.warn('Bạn chưa cấu hình chuỗi kết nối MongoDB Atlas trong file .env!');
     console.warn('Vui lòng mở file .env và thay thế MONGODB_URI bằng chuỗi kết nối thật của bạn:');
-    console.warn('Ví dụ: mongodb+srv://admin:matkhau@cluster0.abc.mongodb.net/odau_homestay?retryWrites=true&w=majority');
+    console.warn('Ví dụ: mongodb+srv://admin:matkhau@cluster0.abc.mongodb.net/di_tron?retryWrites=true&w=majority');
     console.warn('================================================================\n');
     return false;
   }
