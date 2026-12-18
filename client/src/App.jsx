@@ -579,13 +579,26 @@ function StayPage() {
           <h2>Tiện nghi nổi bật</h2>
           <div className="amenities">{amenities.length ? amenities.map(item => <span key={item}>{item}</span>) : <span>Tiện nghi thoải mái cho kỳ nghỉ của bạn</span>}</div>
         </div>
-        <div className="stay-detail-panel host-panel">
-          <h2>Gặp gỡ host của bạn</h2>
-          <div className="host-summary-card"><span className="host-avatar">{(stay.ownerEmail || 'H').slice(0, 1).toUpperCase()}</span>
-            <div><strong>{stay.ownerEmail ? stay.ownerEmail.split('@')[0] : 'Chủ nhà'}</strong><p>Host trên Đi Trốn · {stay.place}</p></div>
+                  <div className="stay-detail-panel host-panel">
+            <h2>Gặp gỡ host của bạn</h2>
+            <div className="host-summary-card">
+              <span className="host-avatar">
+                {(stay.ownerName || stay.ownerEmail || 'H').trim().charAt(0).toUpperCase()}
+              </span>
+              <div>
+                <strong>{stay.ownerName || (stay.ownerEmail ? stay.ownerEmail.split('@')[0] : 'Chủ nhà')}</strong>
+                <div className="muted">
+                  {[stay.badge || 'Host trên Đi Trốn', stay.place].filter(Boolean).join(' · ')}
+                </div>
+                {stay.ownerEmail && <div className="muted">Liên hệ: {stay.ownerEmail}</div>}
+              </div>
+            </div>
+            <p>
+              {stay.ownerBio ||
+                'Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.'}
+            </p>
           </div>
-          <p>Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.</p>
-        </div>
+
         <div className="stay-detail-panel">
           <h2>Đánh giá từ khách lưu trú</h2>
           <p className="stay-review-score">★ {stay.rating || '5.0'} <span>Đánh giá chỗ nghỉ</span></p>
