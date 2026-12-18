@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Order = require('../models/Order');
 const Stay = require('../models/Stay');
+const { sendOrderStatusEmail } = require('../services/mailService');
 
 // Helper sinh mã đơn hàng ngẫu nhiên: OD-YYYYMMDD-XXXX
 const generateOrderCode = () => {
@@ -168,6 +169,9 @@ router.post('/', async (req, res) => {
       ownerEmail: ownerEmail ? ownerEmail.trim().toLowerCase() : '',
     });
 
+    // Gửi email sau khi đặt phòng (chạy nền để không làm chậm API)
+    sendOrderStatusEmail(order, 'created');
+
     res.status(201).json({
       success: true,
       order,
@@ -178,7 +182,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-// PUT /api/orders/:id/status - Cập nhật trạng thái đơn hàng (xác nhận, hủy)
+// PUT /api/orders/:id/status - Cập nhật trạng thái đơn hàng (xác nhận, hoàn thành, hủy)
 router.put('/:id/status', async (req, res) => {
   try {
     const { status } = req.body;
@@ -186,12 +190,13 @@ router.put('/:id/status', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Trạng thái đơn hàng không hợp lệ.' });
     }
 
+    const currentOrder = await Order.findById(req.params.id);
+    if (!currentOrder) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
+    }
+
     const updates = { status };
     if (status === 'confirmed') {
-      const currentOrder = await Order.findById(req.params.id);
-      if (!currentOrder) {
-        return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
-      }
       if (currentOrder.paymentStatus === 'reported_pending_verification'
         || String(currentOrder.paymentMethod || '').toLowerCase().includes('chuyển khoản')) {
         updates.paymentStatus = 'paid';
@@ -202,6 +207,11 @@ router.put('/:id/status', async (req, res) => {
 
     if (!order) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
+    }
+
+    // Chỉ gửi mail khi trạng thái thực sự thay đổi và thuộc 3 mốc cần báo
+    if (currentOrder.status !== status && ['confirmed', 'completed', 'cancelled'].includes(status)) {
+      sendOrderStatusEmail(order, status);
     }
 
     res.json({ success: true, order, message: `Đã cập nhật trạng thái đơn thành: ${status}` });
