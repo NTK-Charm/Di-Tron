@@ -35,6 +35,13 @@ export const api = {
     );
     return request(`/orders${query.size ? `?${query}` : ''}`);
   },
+  getReviews: stayId => request(`/reviews?stayId=${encodeURIComponent(stayId)}`, { cache: 'no-store' }),
+  getReviewEligibility: stayId =>
+    request(`/reviews/eligibility?stayId=${encodeURIComponent(stayId)}`, { cache: 'no-store' }),
+  createReview: review => request('/reviews', { method: 'POST', body: JSON.stringify(review) }),
+  updateReview: (id, updates) =>
+    request(`/reviews/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(updates) }),
+  deleteReview: id => request(`/reviews/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   createOrder: order => request('/orders', { method: 'POST', body: JSON.stringify(order) }),
   updateOrder: (id, status) =>
     request(`/orders/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),

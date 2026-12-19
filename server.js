@@ -30,6 +30,7 @@ app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/stays', require('./routes/stayRoutes'));
 app.use('/api/orders', require('./routes/orderRoutes'));
 app.use('/api/categories', require('./routes/categoryRoutes'));
+app.use('/api/reviews', require('./routes/reviewRoutes'));
 
 // Trạng thái hệ thống & kết nối DB
 app.get('/api/status', (req, res) => {
