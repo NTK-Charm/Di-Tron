@@ -13,6 +13,43 @@
   <style>
     .tabs button { flex:1; text-align:center; padding:10px; border:0; border-radius:calc(var(--radius) * .7); background:transparent; color:var(--color-muted); font-size:13px; }
     .tabs button.active { background:var(--color-surface); color:var(--color-primary); font-weight:800; box-shadow:0 2px 8px var(--color-shadow); }
+    .account-grid { display:grid; grid-template-columns:minmax(250px,.85fr) minmax(0,1.8fr); gap:24px; align-items:start; }
+    .account-grid.is-logged-out { grid-template-columns:minmax(0,600px); justify-content:center; }
+    .account-card { background:var(--color-surface); border:1px solid var(--color-border); border-radius:var(--radius); padding:24px; box-shadow:0 8px 24px var(--color-shadow); }
+    .profile-identity { text-align:center; }
+    .profile-avatar-wrap { position:relative; width:112px; height:112px; margin:0 auto 14px; }
+    .profile-avatar { position:relative; width:112px; height:112px; display:grid; place-items:center; overflow:hidden; border-radius:50%; background:var(--color-primary); color:#fff; font-size:38px; font-weight:800; box-shadow:0 4px 14px var(--color-shadow); }
+    .profile-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    .profile-avatar img[hidden] { display:none; }
+    .profile-avatar-initial[hidden] { display:none; }
+    .avatar-camera { position:absolute; right:-3px; bottom:1px; display:grid; place-items:center; width:36px; height:36px; padding:0; border:2px solid var(--color-surface); border-radius:50%; background:var(--color-primary); color:#fff; cursor:pointer; box-shadow:0 3px 10px var(--color-shadow); transition:transform .15s ease,background .15s ease; }
+    .avatar-camera:hover { transform:scale(1.06); }
+    .avatar-camera:disabled,.avatar-actions button:disabled { cursor:wait; opacity:.65; }
+    .avatar-camera svg { width:18px; height:18px; }
+    .avatar-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; margin:0 auto 8px; }
+    .avatar-actions button { min-height:40px; white-space:nowrap; }
+    .avatar-actions button[hidden] { display:none; }
+    .avatar-hint { margin:0 0 8px; color:var(--color-muted); font-size:12px; }
+    .avatar-message { min-height:20px; margin:0 0 14px; font-size:13px; line-height:1.5; }
+    .avatar-message:empty { display:none; }
+    .profile-role { display:inline-block; padding:5px 10px; border-radius:999px; background:var(--color-soft); color:var(--color-primary); font-size:12px; font-weight:700; }
+    .profile-details { display:grid; gap:12px; margin:0; }
+    .profile-detail { padding:12px 14px; border-radius:calc(var(--radius) * .7); background:var(--color-surface); }
+    .profile-detail[hidden] { display:none; }
+    .profile-detail dt { color:var(--color-muted); font-size:12px; }
+    .profile-detail dd { margin:4px 0 0; font-weight:700; overflow-wrap:anywhere; }
+    .account-overview { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+    .account-stat { padding:16px; border-radius:calc(var(--radius) * .7); background:var(--color-surface); }
+    .account-stat strong { display:block; margin-top:8px; color:var(--color-primary); font-size:24px; }
+    .account-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; }
+    .account-actions a { display:inline-flex; align-items:center; justify-content:center; min-height:42px; white-space:nowrap; }
+    .account-actions a[hidden] { display:none; }
+    .account-grid .btn { white-space:nowrap; }
+    @media (max-width:700px) {
+      .account-grid { grid-template-columns:minmax(0,1fr); gap:16px; }
+      .account-overview { gap:8px; }
+      .account-stat { padding:12px; font-size:13px; }
+    }
   </style>
 
   <script src="../api.js"></script>
@@ -23,11 +60,37 @@
 <body>
   <site-header></site-header>
   <main class="container">
-    <section class="auth-wrap">
-      <div class="panel">
+    <section>
+      <div style="margin-bottom:20px">
         <div class="eyebrow" style="color:var(--color-primary)">Tài khoản của bạn</div>
         <h1 id="accountHeading" style="font-size:32px;margin:9px 0">Chào mừng bạn</h1>
         <p id="accountIntro" style="color:var(--color-muted)">Đăng nhập để xem và quản lý những chuyến đi.</p>
+      </div>
+      <div id="accountGrid" class="account-grid is-logged-out">
+        <div class="account-card">
+          <div id="profileIdentity" class="profile-identity" style="display:none">
+            <div class="profile-avatar-wrap">
+              <div id="profileAvatar" class="profile-avatar" role="img" aria-label="Ảnh đại diện">
+                <span id="profileAvatarInitial" class="profile-avatar-initial">?</span>
+                <img id="profileAvatarImage" alt="" hidden>
+              </div>
+              <button id="avatarCameraButton" class="avatar-camera" type="button" title="Cập nhật ảnh đại diện" aria-label="Cập nhật ảnh đại diện">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+              </button>
+            </div>
+            <div class="avatar-actions" aria-label="Cập nhật ảnh đại diện">
+              <button id="avatarChooseButton" class="btn btn-outline" type="button">Cập nhật ảnh đại diện</button>
+              <button id="avatarSaveButton" class="btn" type="button" hidden>Lưu ảnh</button>
+              <button id="avatarCancelButton" class="btn btn-outline" type="button" hidden>Hủy</button>
+              <button id="avatarRemoveButton" class="btn btn-outline" type="button" hidden>Xóa ảnh</button>
+            </div>
+            <input id="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            <p class="avatar-hint">JPG, PNG, WebP · tối đa 2MB</p>
+            <p id="avatarMessage" class="avatar-message" role="status" aria-live="polite"></p>
+            <h2 id="identityName" style="font-size:22px;margin:0 0 6px"></h2>
+            <p id="identityEmail" style="color:var(--color-muted);margin:0 0 12px;overflow-wrap:anywhere"></p>
+            <span id="identityRole" class="profile-role">Khách hàng</span>
+          </div>
         <div id="authArea">
           <div class="tabs"><button id="loginTab" class="active" type="button">Đăng nhập</button><button id="registerTab" type="button">Tạo tài khoản</button></div>
           <form id="authForm">
@@ -38,9 +101,35 @@
             <button class="btn" id="submitButton" type="submit" style="width:100%">Đăng nhập</button>
             <p id="authMessage" class="notice" style="margin-top:16px;display:none" role="status"></p>
           </form>
+          <p style="color:var(--color-muted);font-size:12px;line-height:1.6;margin:18px 0 0">Bản demo chỉ lưu dữ liệu trên thiết bị này. Mật khẩu được băm trước khi lưu, nhưng đây không phải hệ thống xác thực an toàn như máy chủ thật; không dùng mật khẩu quan trọng.</p>
         </div>
-        <div id="profileArea" style="display:none">
-          <div class="notice" style="margin-bottom:18px">Hồ sơ được lưu trong trình duyệt này. Bạn có thể chỉnh sửa thông tin bên dưới.</div>
+        </div>
+        <div id="accountDetails" style="display:none">
+          <div class="account-card" style="margin-bottom:18px">
+            <h2 style="font-size:20px;margin:0 0 16px">Tổng quan tài khoản</h2>
+            <div class="account-overview">
+              <div class="account-stat">Đơn đặt phòng<strong id="accountOrdersCount">—</strong></div>
+              <div class="account-stat">Voucher<strong id="accountVouchersCount">—</strong></div>
+              <div class="account-stat">Yêu thích<strong id="accountFavoritesCount">—</strong></div>
+            </div>
+          </div>
+          <div class="account-card">
+            <h2 style="font-size:20px;margin:0 0 14px">Thông tin cá nhân</h2>
+            <dl class="profile-details">
+              <div class="profile-detail"><dt>Họ và tên</dt><dd id="summaryName"></dd></div>
+              <div class="profile-detail"><dt>Email</dt><dd id="summaryEmail"></dd></div>
+              <div id="summaryPhoneRow" class="profile-detail" hidden><dt>Số điện thoại</dt><dd id="summaryPhone"></dd></div>
+              <div id="summaryCreatedRow" class="profile-detail" hidden><dt>Ngày tạo tài khoản</dt><dd id="summaryCreated"></dd></div>
+              <div class="profile-detail"><dt>Loại tài khoản</dt><dd id="summaryRole">Khách hàng</dd></div>
+            </dl>
+            <nav class="account-actions" aria-label="Thao tác nhanh">
+              <a class="btn" href="#profileForm">Cập nhật hồ sơ</a>
+              <a class="btn btn-outline" href="/orders/orders.html">Đơn đặt phòng</a>
+              <a id="voucherShortcut" class="btn btn-outline" href="/vouchers/vouchers.html">Voucher</a>
+            </nav>
+          </div>
+          <div id="profileArea" class="account-card" style="margin-top:18px">
+            <div class="notice" style="margin-bottom:18px">Hồ sơ được lưu trong trình duyệt này. Bạn có thể chỉnh sửa thông tin bên dưới.</div>
           <form id="profileForm">
             <div class="form-field" style="margin-bottom:15px"><label for="profileName">Họ và tên</label><input id="profileName" required minlength="2" maxlength="80"></div>
             <div class="form-field" style="margin-bottom:15px"><label for="profileEmail">Email</label><input id="profileEmail" type="email" disabled></div>
@@ -49,9 +138,8 @@
             <p id="profileMessage" class="notice" style="margin-top:16px;display:none" role="status"></p>
           </form>
           <button class="btn btn-outline" id="logoutButton" type="button" style="width:100%;margin-top:12px">Đăng xuất</button>
-          <a class="text-link" href="/orders/orders.html" style="display:inline-block;margin-top:20px">Xem chuyến đi của tôi →</a>
+          </div>
         </div>
-        <p style="color:var(--color-muted);font-size:12px;line-height:1.6;margin:18px 0 0">Bản demo chỉ lưu dữ liệu trên thiết bị này. Mật khẩu được băm trước khi lưu, nhưng đây không phải hệ thống xác thực an toàn như máy chủ thật; không dùng mật khẩu quan trọng.</p>
       </div>
     </section>
   </main>
@@ -80,18 +168,234 @@
       authMessage.style.display = 'none';
     }
 
+    const avatarStorage = {
+      key(user) {
+        return `od_account_avatar_${encodeURIComponent((user.email || '').trim().toLowerCase())}`;
+      },
+      get(user) {
+        return localStorage.getItem(this.key(user));
+      },
+      save(user, image) {
+        localStorage.setItem(this.key(user), image);
+      },
+      remove(user) {
+        localStorage.removeItem(this.key(user));
+      }
+    };
+    const avatarTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const avatarInput = document.querySelector('#avatarInput');
+    let activeAvatarKey = null;
+    let savedAvatar = null;
+    let pendingAvatar = null;
+    let avatarBusy = false;
+
+    function renderAvatar(user) {
+      const initial = document.querySelector('#profileAvatarInitial');
+      const image = document.querySelector('#profileAvatarImage');
+      const avatar = pendingAvatar || savedAvatar;
+      initial.textContent = (user.name || '').trim().charAt(0).toLocaleUpperCase('vi') || '?';
+      initial.hidden = Boolean(avatar);
+      image.hidden = !avatar;
+      image.onerror = () => {
+        image.hidden = true;
+        image.removeAttribute('src');
+        initial.hidden = false;
+      };
+      if (avatar) image.src = avatar;
+      else image.removeAttribute('src');
+      document.querySelector('#profileAvatar').setAttribute('aria-label', `Ảnh đại diện của ${user.name || user.email || 'bạn'}`);
+      document.querySelector('#avatarChooseButton').hidden = Boolean(pendingAvatar);
+      document.querySelector('#avatarSaveButton').hidden = !pendingAvatar;
+      document.querySelector('#avatarCancelButton').hidden = !pendingAvatar;
+      document.querySelector('#avatarRemoveButton').hidden = !savedAvatar || Boolean(pendingAvatar);
+    }
+
+    function setAvatarBusy(isBusy) {
+      avatarBusy = isBusy;
+      [
+        '#avatarCameraButton',
+        '#avatarChooseButton',
+        '#avatarSaveButton',
+        '#avatarCancelButton',
+        '#avatarRemoveButton',
+        '#avatarInput'
+      ].forEach(selector => {
+        document.querySelector(selector).disabled = isBusy;
+      });
+      document.querySelector('#avatarChooseButton').textContent = isBusy ? 'Đang lưu...' : 'Cập nhật ảnh đại diện';
+      document.querySelector('#avatarSaveButton').textContent = isBusy ? 'Đang lưu...' : 'Lưu ảnh';
+      document.querySelector('#avatarRemoveButton').textContent = isBusy ? 'Đang lưu...' : 'Xóa ảnh';
+    }
+
+    function avatarStorageError(error) {
+      if (error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014)) {
+        return 'Bộ nhớ trình duyệt đã đầy nên không thể lưu ảnh. Hãy giải phóng dung lượng rồi thử lại.';
+      }
+      return 'Không thể lưu ảnh đại diện trên thiết bị này. Vui lòng thử lại.';
+    }
+
+    function prepareAvatar(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh đã chọn.'));
+        reader.onload = () => {
+          const source = new Image();
+          source.onerror = () => reject(new Error('Không thể mở tệp ảnh đã chọn.'));
+          source.onload = () => {
+            const scale = Math.min(1, 400 / Math.max(source.naturalWidth, source.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(source.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(source.naturalHeight * scale));
+            const context = canvas.getContext('2d');
+            if (!context) {
+              reject(new Error('Trình duyệt không thể xử lý ảnh này.'));
+              return;
+            }
+            context.drawImage(source, 0, 0, canvas.width, canvas.height);
+            try {
+              resolve(canvas.toDataURL('image/jpeg', 0.82));
+            } catch (error) {
+              reject(new Error('Không thể tối ưu tệp ảnh đã chọn.'));
+            }
+          };
+          source.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
     function renderAccount() {
       const user = OD.currentUser();
+      document.querySelector('#accountGrid').classList.toggle('is-logged-out', !user);
       document.querySelector('#authArea').style.display = user ? 'none' : 'block';
-      document.querySelector('#profileArea').style.display = user ? 'block' : 'none';
+      document.querySelector('#profileIdentity').style.display = user ? 'block' : 'none';
+      document.querySelector('#accountDetails').style.display = user ? 'block' : 'none';
       document.querySelector('#accountHeading').textContent = user ? `Xin chào, ${user.name}` : 'Chào mừng bạn';
       document.querySelector('#accountIntro').textContent = user ? 'Quản lý thông tin cá nhân và chuyến đi của bạn.' : 'Đăng nhập hoặc tạo tài khoản để quản lý chuyến đi.';
+      if (!user) {
+        activeAvatarKey = null;
+        savedAvatar = null;
+        pendingAvatar = null;
+        avatarInput.value = '';
+        return;
+      }
+      const avatarKey = avatarStorage.key(user);
+      if (avatarKey !== activeAvatarKey) {
+        activeAvatarKey = avatarKey;
+        pendingAvatar = null;
+        try {
+          savedAvatar = avatarStorage.get(user);
+        } catch (error) {
+          savedAvatar = null;
+          showMessage(document.querySelector('#avatarMessage'), 'Không thể đọc ảnh đại diện đã lưu trên thiết bị này.', true);
+        }
+      }
       if (user) {
+        const name = user.name || '';
+        const email = user.email || '';
+        const phone = user.phone || '';
+        renderAvatar(user);
+        document.querySelector('#identityName').textContent = name;
+        document.querySelector('#identityEmail').textContent = email;
+        const roleLabels = { guest: 'Khách hàng', admin: 'Quản trị viên', owner: 'Chủ nhà' };
+        const role = roleLabels[user.role] || (user.role ? `Tài khoản ${String(user.role).replace(/[_-]+/g, ' ')}` : 'Tài khoản');
+        document.querySelector('#identityRole').textContent = role;
+        document.querySelector('#voucherShortcut').hidden = user.role !== 'guest';
+        document.querySelector('#summaryName').textContent = name || 'Chưa cập nhật';
+        document.querySelector('#summaryEmail').textContent = email || 'Chưa cập nhật';
+        document.querySelector('#summaryPhone').textContent = phone;
+        document.querySelector('#summaryPhoneRow').hidden = !phone;
+        const createdAt = user.createdAt || user.created;
+        const createdDate = createdAt ? new Date(createdAt) : null;
+        document.querySelector('#summaryCreatedRow').hidden = !createdDate || Number.isNaN(createdDate.getTime());
+        if (createdDate && !Number.isNaN(createdDate.getTime())) {
+          document.querySelector('#summaryCreated').textContent = createdDate.toLocaleDateString('vi-VN');
+        }
+        document.querySelector('#summaryRole').textContent = role;
         document.querySelector('#profileName').value = user.name || '';
         document.querySelector('#profileEmail').value = user.email || '';
         document.querySelector('#profilePhone').value = user.phone || '';
+
+        const orders = OD.get('odauOrders', []);
+        const favorites = OD.get('odauFavorites', []);
+        const normalizedEmail = email.trim().toLowerCase();
+        let orderCount = '—';
+        if (user.role === 'guest' && Array.isArray(orders)) {
+          orderCount = orders.filter(order => String(order.accountEmail || order.email || '').trim().toLowerCase() === normalizedEmail).length;
+        } else if (user.role === 'owner' && Array.isArray(orders)) {
+          orderCount = orders.filter(order => String(order.ownerEmail || '').trim().toLowerCase() === normalizedEmail).length;
+        }
+        document.querySelector('#accountOrdersCount').textContent = String(orderCount);
+        document.querySelector('#accountVouchersCount').textContent = '—';
+        document.querySelector('#accountFavoritesCount').textContent = user.role === 'guest' && Array.isArray(favorites) ? String(favorites.length) : '—';
       }
     }
+
+    document.querySelector('#avatarChooseButton').addEventListener('click', () => avatarInput.click());
+    document.querySelector('#avatarCameraButton').addEventListener('click', () => avatarInput.click());
+    avatarInput.addEventListener('change', async () => {
+      const file = avatarInput.files && avatarInput.files[0];
+      if (!file) return;
+      const message = document.querySelector('#avatarMessage');
+      avatarInput.value = '';
+      if (!avatarTypes.has(file.type)) {
+        showMessage(message, 'Định dạng không hợp lệ. Vui lòng chọn ảnh JPG, PNG hoặc WebP.', true);
+        return;
+      }
+      if (file.size > 2 * 1024 * 1024) {
+        showMessage(message, 'Ảnh vượt quá dung lượng tối đa 2MB. Vui lòng chọn ảnh nhỏ hơn.', true);
+        return;
+      }
+      try {
+        pendingAvatar = await prepareAvatar(file);
+        renderAvatar(OD.currentUser());
+        message.style.display = 'none';
+      } catch (error) {
+        showMessage(message, error.message, true);
+      }
+    });
+    document.querySelector('#avatarSaveButton').addEventListener('click', async () => {
+      const user = OD.currentUser();
+      if (!user || !pendingAvatar || avatarBusy) return;
+      setAvatarBusy(true);
+      try {
+        await new Promise(resolve => window.setTimeout(resolve, 0));
+        avatarStorage.save(user, pendingAvatar);
+        savedAvatar = pendingAvatar;
+        pendingAvatar = null;
+        renderAvatar(user);
+        showMessage(document.querySelector('#avatarMessage'), 'Đã cập nhật ảnh đại diện');
+      } catch (error) {
+        showMessage(document.querySelector('#avatarMessage'), avatarStorageError(error), true);
+      } finally {
+        setAvatarBusy(false);
+        renderAvatar(user);
+      }
+    });
+    document.querySelector('#avatarCancelButton').addEventListener('click', () => {
+      if (avatarBusy) return;
+      pendingAvatar = null;
+      avatarInput.value = '';
+      renderAvatar(OD.currentUser());
+      document.querySelector('#avatarMessage').style.display = 'none';
+    });
+    document.querySelector('#avatarRemoveButton').addEventListener('click', async () => {
+      const user = OD.currentUser();
+      if (!user || !savedAvatar || avatarBusy || !window.confirm('Bạn có chắc muốn xóa ảnh đại diện và quay về ảnh mặc định?')) return;
+      setAvatarBusy(true);
+      try {
+        await new Promise(resolve => window.setTimeout(resolve, 0));
+        avatarStorage.remove(user);
+        savedAvatar = null;
+        renderAvatar(user);
+        showMessage(document.querySelector('#avatarMessage'), 'Đã xóa ảnh đại diện');
+      } catch (error) {
+        showMessage(document.querySelector('#avatarMessage'), avatarStorageError(error), true);
+      } finally {
+        setAvatarBusy(false);
+        renderAvatar(user);
+      }
+    });
 
     document.querySelector('#loginTab').addEventListener('click', () => setMode('login'));
     document.querySelector('#registerTab').addEventListener('click', () => setMode('register'));
@@ -131,6 +435,11 @@
           phone: document.querySelector('#profilePhone').value.trim()
         });
         document.querySelector('#accountHeading').textContent = `Xin chào, ${user.name}`;
+        renderAvatar(user);
+        document.querySelector('#identityName').textContent = user.name;
+        document.querySelector('#summaryName').textContent = user.name || 'Chưa cập nhật';
+        document.querySelector('#summaryPhone').textContent = user.phone || 'Chưa cập nhật';
+        document.querySelector('#summaryPhoneRow').hidden = !user.phone;
         showMessage(document.querySelector('#profileMessage'), '✓ Hồ sơ đã được cập nhật trên thiết bị này.');
       } catch (error) {
         showMessage(document.querySelector('#profileMessage'), error.message, true);

@@ -371,4 +371,5 @@ module.exports = {
   stays: createCollection('stays.json', false),
   orders: createCollection('orders.json', false),
   categories: createCollection('categories.json', false),
+  reviews: createCollection('reviews.json', false),
 };

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from './api.js';
+import StayReviews from './reviews/StayReviews.jsx';
+import './account.css';
 
 const money = value => `${Number(value || 0).toLocaleString('vi-VN')}đ`;
 const formattedDateTime = value => {
@@ -598,11 +600,7 @@ function StayPage() {
                 'Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.'}
             </p>
           </div>
-
-        <div className="stay-detail-panel">
-          <h2>Đánh giá từ khách lưu trú</h2>
-          <p className="stay-review-score">★ {stay.rating || '5.0'} <span>Đánh giá chỗ nghỉ</span></p>
-          <p className="muted">Đặt phòng và chia sẻ trải nghiệm của bạn tại chỗ nghỉ này.</p>
+          <p>Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.</p>
         </div>
       </section>
       <aside className="booking-card stay-booking-card">
@@ -651,6 +649,7 @@ function StayPage() {
         <p className="muted small">Chưa trừ tiền ngay · Bạn sẽ xem lại thông tin ở bước tiếp theo.</p>
       </aside>
     </div>
+    <StayReviews stay={stay} />
   </Page>;
 }
 
@@ -1098,13 +1097,173 @@ function BookingPage() {
   </>;
 }
 
+const ACCOUNT_AVATAR_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function accountAvatarKey(user) {
+  return `od_account_avatar_${encodeURIComponent((user.email || '').trim().toLowerCase())}`;
+}
+
+function prepareAccountAvatar(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không thể đọc tệp ảnh đã chọn.'));
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => reject(new Error('Không thể mở tệp ảnh đã chọn.'));
+      image.onload = () => {
+        const scale = Math.min(1, 400 / Math.max(image.naturalWidth, image.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const context = canvas.getContext('2d');
+        if (!context) {
+          reject(new Error('Trình duyệt không thể xử lý ảnh này.'));
+          return;
+        }
+        try {
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        } catch {
+          reject(new Error('Không thể tối ưu tệp ảnh đã chọn.'));
+        }
+      };
+      image.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function avatarStorageError(error) {
+  if (error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED' || error.code === 22 || error.code === 1014)) {
+    return 'Bộ nhớ trình duyệt đã đầy nên không thể lưu ảnh. Hãy giải phóng dung lượng rồi thử lại.';
+  }
+  return 'Không thể lưu ảnh đại diện trên thiết bị này. Vui lòng thử lại.';
+}
+
 function AccountPage() {
   const [user, setUser] = useState(currentUser);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [savedAvatar, setSavedAvatar] = useState('');
+  const [avatarPreview, setAvatarPreview] = useState('');
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [avatarFeedback, setAvatarFeedback] = useState({ text: '', isError: false });
+  const [isAvatarBusy, setIsAvatarBusy] = useState(false);
+  const [favoriteCount, setFavoriteCount] = useState(null);
+  const [favoriteError, setFavoriteError] = useState('');
+  const avatarInput = useRef(null);
   const [searchParams] = useSearchParams();
   const [mode, setMode] = useState(() => searchParams.get('tab') === 'register' ? 'register' : 'login');
   const navigate = useNavigate();
+  const avatarKey = user?.email ? accountAvatarKey(user) : '';
+  const ordersState = useLoad(async () => {
+    if (!user?.email || !['guest', 'owner'].includes(user.role)) return [];
+    const query = user.role === 'owner' ? { ownerEmail: user.email } : { guestEmail: user.email };
+    const result = await api.getOrders(query);
+    if (!Array.isArray(result.orders)) throw new Error('Không thể tải số liệu đơn đặt phòng.');
+    return result.orders;
+  }, [user?.email, user?.role]);
+
+  useEffect(() => {
+    const refreshUser = () => {
+      const nextUser = currentUser();
+      setUser(nextUser);
+      if (!nextUser) setMode('login');
+    };
+    window.addEventListener('storage', refreshUser);
+    window.addEventListener('odau-state', refreshUser);
+    return () => {
+      window.removeEventListener('storage', refreshUser);
+      window.removeEventListener('odau-state', refreshUser);
+    };
+  }, []);
+
+  useEffect(() => {
+    setAvatarPreview('');
+    setAvatarFailed(false);
+    if (!avatarKey) {
+      setSavedAvatar('');
+      setAvatarFeedback({ text: '', isError: false });
+      return;
+    }
+    try {
+      setSavedAvatar(localStorage.getItem(avatarKey) || '');
+      setAvatarFeedback({ text: '', isError: false });
+    } catch {
+      setSavedAvatar('');
+      setAvatarFeedback({ text: 'Không thể đọc ảnh đại diện đã lưu trên thiết bị này.', isError: true });
+    }
+  }, [avatarKey]);
+
+  useEffect(() => {
+    setFavoriteCount(null);
+    setFavoriteError('');
+    if (user?.role !== 'guest') return;
+    try {
+      const favorites = JSON.parse(localStorage.getItem('odauFavorites') || '[]');
+      if (!Array.isArray(favorites)) throw new Error('Dữ liệu yêu thích không hợp lệ.');
+      setFavoriteCount(favorites.length);
+    } catch {
+      setFavoriteError('Không thể đọc danh sách yêu thích đã lưu trên thiết bị này.');
+    }
+  }, [user?.email, user?.role]);
+
+  async function handleAvatarChange(event) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (!ACCOUNT_AVATAR_TYPES.has(file.type)) {
+      setAvatarFeedback({ text: 'Định dạng không hợp lệ. Vui lòng chọn ảnh JPG, PNG hoặc WebP.', isError: true });
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setAvatarFeedback({ text: 'Ảnh vượt quá dung lượng tối đa 2MB. Vui lòng chọn ảnh nhỏ hơn.', isError: true });
+      return;
+    }
+    try {
+      const preview = await prepareAccountAvatar(file);
+      setAvatarPreview(preview);
+      setAvatarFailed(false);
+      setAvatarFeedback({ text: '', isError: false });
+    } catch (avatarError) {
+      setAvatarFeedback({ text: avatarError.message, isError: true });
+    }
+  }
+
+  async function saveAvatar() {
+    if (!user?.email || !avatarPreview || isAvatarBusy) return;
+    setIsAvatarBusy(true);
+    try {
+      await new Promise(resolve => window.setTimeout(resolve, 0));
+      localStorage.setItem(avatarKey, avatarPreview);
+      setSavedAvatar(avatarPreview);
+      setAvatarPreview('');
+      setAvatarFailed(false);
+      setAvatarFeedback({ text: 'Đã cập nhật ảnh đại diện', isError: false });
+    } catch (storageError) {
+      setAvatarFeedback({ text: avatarStorageError(storageError), isError: true });
+    } finally {
+      setIsAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    if (!user?.email || !savedAvatar || isAvatarBusy) return;
+    if (!window.confirm('Bạn có chắc muốn xóa ảnh đại diện và quay về ảnh mặc định?')) return;
+    setIsAvatarBusy(true);
+    try {
+      await new Promise(resolve => window.setTimeout(resolve, 0));
+      localStorage.removeItem(avatarKey);
+      setSavedAvatar('');
+      setAvatarFailed(false);
+      setAvatarFeedback({ text: 'Đã xóa ảnh đại diện', isError: false });
+    } catch (storageError) {
+      setAvatarFeedback({ text: avatarStorageError(storageError), isError: true });
+    } finally {
+      setIsAvatarBusy(false);
+    }
+  }
+
   async function submit(event) {
     event.preventDefault(); setError(''); setNotice('');
     const form = new FormData(event.currentTarget);
@@ -1114,6 +1273,7 @@ function AccountPage() {
         result = await api.updateProfile({ email: user.email, name: form.get('name'), phone: form.get('phone') });
         localStorage.setItem('odauUser', JSON.stringify(result.user));
         setUser(result.user); setNotice('Đã cập nhật hồ sơ.');
+        window.dispatchEvent(new Event('odau-state'));
       } else {
         const payload = {
           email: form.get('email'), password: form.get('password'),
@@ -1130,12 +1290,81 @@ function AccountPage() {
       }
     } catch (requestError) { setError(requestError.message); }
   }
-  if (user && mode !== 'profile') return <Page title="Tài khoản của bạn">
-    <div className="form-card account-card"><p>Xin chào, <strong>{user.name}</strong></p><p>{user.email}</p><p>Vai trò: {user.role}</p>
-      <div className="button-row"><button className="btn" onClick={() => setMode('profile')}>Cập nhật hồ sơ</button><Link className="btn btn-outline" to="/orders">Đơn đặt phòng</Link>{user.role === 'guest' && <Link className="btn btn-outline" to="/vouchers">Voucher</Link>}</div></div>
-  </Page>;
-  return <Page title={mode === 'register' ? 'Tạo tài khoản' : mode === 'profile' ? 'Cập nhật hồ sơ' : 'Đăng nhập'}>
-    <form className="form-card account-card" onSubmit={submit}>
+  if (user && mode !== 'profile') {
+    const roleLabels = { guest: 'Khách hàng', admin: 'Quản trị viên', owner: 'Chủ nhà' };
+    const roleLabel = roleLabels[user.role] || 'Tài khoản khác';
+    const name = user.name || '';
+    const initials = name.trim().charAt(0).toLocaleUpperCase('vi') || '?';
+    const displayAvatar = avatarPreview || savedAvatar;
+    const ordersCount = ['guest', 'owner'].includes(user.role) && !ordersState.loading && !ordersState.error
+      ? String(ordersState.data?.length ?? 0)
+      : '—';
+    const createdDate = user.createdAt ? new Date(user.createdAt) : null;
+    const createdLabel = createdDate && Number.isFinite(createdDate.getTime())
+      ? createdDate.toLocaleDateString('vi-VN')
+      : '';
+    return <Page title="Tài khoản của bạn" className="account-page">
+      <div className="account-dashboard">
+        <section className="account-panel account-profile-card" aria-label="Hồ sơ và ảnh đại diện">
+          <div className="account-avatar-wrap">
+            <div className="account-avatar" role="img" aria-label={`Ảnh đại diện của ${name || user.email}`}>
+              {displayAvatar && !avatarFailed
+                ? <img src={displayAvatar} alt="" onError={() => setAvatarFailed(true)} />
+                : <span>{initials}</span>}
+            </div>
+            <button className="account-camera-button" type="button" title="Cập nhật ảnh đại diện" aria-label="Cập nhật ảnh đại diện" disabled={isAvatarBusy} onClick={() => avatarInput.current?.click()}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h-4l-2 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2-3Z" /><circle cx="12" cy="13" r="3" /></svg>
+            </button>
+          </div>
+          <div className="account-avatar-actions">
+            {!avatarPreview && <button className="btn btn-outline" type="button" disabled={isAvatarBusy} onClick={() => avatarInput.current?.click()}>{isAvatarBusy ? 'Đang lưu...' : 'Cập nhật ảnh đại diện'}</button>}
+            {avatarPreview && <>
+              <button className="btn" type="button" disabled={isAvatarBusy} onClick={saveAvatar}>{isAvatarBusy ? 'Đang lưu...' : 'Lưu ảnh'}</button>
+              <button className="btn btn-outline" type="button" disabled={isAvatarBusy} onClick={() => { setAvatarPreview(''); setAvatarFailed(false); setAvatarFeedback({ text: '', isError: false }); if (avatarInput.current) avatarInput.current.value = ''; }}>Hủy</button>
+            </>}
+            {savedAvatar && !avatarPreview && <button className="btn btn-outline account-remove-avatar" type="button" disabled={isAvatarBusy} onClick={removeAvatar}>{isAvatarBusy ? 'Đang lưu...' : 'Xóa ảnh'}</button>}
+          </div>
+          <input ref={avatarInput} className="account-avatar-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={handleAvatarChange} />
+          <p className="account-avatar-hint">JPG, PNG, WebP · tối đa 2MB</p>
+          {avatarFeedback.text && <p className={`account-avatar-feedback${avatarFeedback.isError ? ' error' : ' success'}`} role="status" aria-live="polite">{avatarFeedback.text}</p>}
+          <div className="account-identity">
+            <h2>{name || 'Chưa cập nhật'}</h2>
+            <p>{user.email}</p>
+            <span className="account-role-badge">{roleLabel}</span>
+          </div>
+        </section>
+        <div className="account-main-column">
+          <section className="account-panel">
+            <h2>Tổng quan tài khoản</h2>
+            <div className="account-stats">
+              <div className="account-stat"><span>Đơn đặt phòng</span><strong>{ordersCount}</strong></div>
+              <div className="account-stat"><span>Voucher</span><strong>{user.role === 'guest' ? AVAILABLE_VOUCHERS.length : '—'}</strong></div>
+              <div className="account-stat"><span>Yêu thích</span><strong>{user.role === 'guest' && favoriteCount !== null ? favoriteCount : '—'}</strong></div>
+            </div>
+            {ordersState.error && <Notice error={ordersState.error} />}
+            {favoriteError && <Notice error={favoriteError} />}
+          </section>
+          <section className="account-panel">
+            <h2>Thông tin cá nhân</h2>
+            <dl className="account-details">
+              <div><dt>Họ và tên</dt><dd>{name || 'Chưa cập nhật'}</dd></div>
+              <div><dt>Email</dt><dd>{user.email || 'Chưa cập nhật'}</dd></div>
+              {user.phone && <div><dt>Số điện thoại</dt><dd>{user.phone}</dd></div>}
+              {createdLabel && <div><dt>Ngày tạo tài khoản</dt><dd>{createdLabel}</dd></div>}
+              <div><dt>Vai trò</dt><dd>{roleLabel}</dd></div>
+            </dl>
+            <nav className="account-quick-actions" aria-label="Thao tác nhanh">
+              <button className="btn" type="button" onClick={() => setMode('profile')}>Cập nhật hồ sơ</button>
+              <Link className="btn btn-outline" to="/orders">Đơn đặt phòng</Link>
+              {user.role === 'guest' && <Link className="btn btn-outline" to="/vouchers">Voucher</Link>}
+            </nav>
+          </section>
+        </div>
+      </div>
+    </Page>;
+  }
+  return <Page title={mode === 'register' ? 'Tạo tài khoản' : mode === 'profile' ? 'Cập nhật hồ sơ' : 'Đăng nhập'} className={mode === 'profile' ? 'account-page account-edit-page' : ''}>
+    <form className={`form-card account-card${mode === 'profile' ? ' account-edit-card' : ''}`} onSubmit={submit}>
       <Notice error={error}>{notice && <div className="notice success">{notice}</div>}</Notice>
       {(mode === 'register' || mode === 'profile') && <label>Họ và tên<input name="name" required defaultValue={user?.name || ''} /></label>}
       {mode !== 'profile' && <><label>Email<input name="email" type="email" required /></label><label>Mật khẩu<input name="password" type="password" minLength="6" required /></label></>}
