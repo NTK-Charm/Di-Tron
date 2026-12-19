@@ -16,6 +16,19 @@ const currentUser = () => {
     return null;
   }
 };
+function useCurrentUser() {
+  const [user, setUser] = useState(currentUser);
+  useEffect(() => {
+    const refresh = () => setUser(currentUser());
+    window.addEventListener('storage', refresh);
+    window.addEventListener('odau-state', refresh);
+    return () => {
+      window.removeEventListener('storage', refresh);
+      window.removeEventListener('odau-state', refresh);
+    };
+  }, []);
+  return user;
+}
 const readCart = () => {
   try {
     return JSON.parse(localStorage.getItem('odauCart')) || [];
@@ -25,11 +38,17 @@ const readCart = () => {
 };
 const MAX_STAY_IMAGES = 5;
 const AVAILABLE_VOUCHERS = [{
-  code: 'CHILL100',
+  code: 'CHILL10',
   title: 'Giảm 10% giá phòng',
   description: 'Nhập mã khi xác nhận đặt phòng. Không áp dụng cho phí dịch vụ.',
   discountPercent: 10,
 }];
+const BANK_CONFIG = {
+  bin: import.meta.env.VITE_BANK_BIN || '970407',
+  bankName: import.meta.env.VITE_BANK_NAME || 'Techcombank',
+  accountNumber: import.meta.env.VITE_BANK_ACCOUNT || '0000000000',
+  accountName: import.meta.env.VITE_BANK_ACCOUNT_NAME || 'DI TRON DEMO',
+};
 const BOOKING_TIMES = Array.from({ length: 96 }, (_, index) =>
   `${String(Math.floor(index / 4)).padStart(2, '0')}:${String((index % 4) * 15).padStart(2, '0')}`);
 const localDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -223,11 +242,10 @@ function useLoad(loader, deps = []) {
 }
 
 function Header() {
-  const [user, setUser] = useState(currentUser);
+  const user = useCurrentUser();
   const [cartCount, setCartCount] = useState(readCart().length);
   useEffect(() => {
     const refresh = () => {
-      setUser(currentUser());
       setCartCount(readCart().length);
     };
     window.addEventListener('storage', refresh);
@@ -240,6 +258,7 @@ function Header() {
   function logout() {
     localStorage.removeItem('odauUser');
     localStorage.removeItem('odauToken');
+    localStorage.removeItem('odauSession');
     window.dispatchEvent(new Event('odau-state'));
   }
   return (
@@ -399,7 +418,7 @@ function StayPage() {
   const [guests, setGuests] = useState(() => searchParams.get('guests') || '2 khách');
   const [availabilityMessage, setAvailabilityMessage] = useState('Chọn ngày để kiểm tra phòng trống.');
   const [favorite, setFavorite] = useState(false);
-  const ordersState = useLoad(async () => (await api.getOrders()).orders, []);
+  const ordersState = useLoad(() => api.getStayAvailability(id), [id]);
   useEffect(() => {
     const images = stay?.images || [];
     const index = images.indexOf(stay?.image);
@@ -425,24 +444,29 @@ function StayPage() {
   const today = new Date();
   const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
   const localAvailability = readLocalAvailability(stay || {});
-  const stayOrders = [...(ordersState.data || []), ...localAvailability.localOrders]
-    .filter(order => isOrderForStay(order, stay));
+  const stayBlockedDates = Array.isArray(ordersState.data?.blockedDates)
+    ? new Set(ordersState.data.blockedDates)
+    : localAvailability.blockedDates;
+  const stayOrders = [
+    ...(ordersState.data?.bookedSlots || []),
+    ...localAvailability.localOrders.filter(order => isOrderForStay(order, stay)),
+  ];
   const checkinOptions = arrival && !ordersState.loading && !ordersState.error
-    ? availableCheckinTimes(arrival, stayOrders, localAvailability.blockedDates)
+    ? availableCheckinTimes(arrival, stayOrders, stayBlockedDates)
     : [];
   const checkoutOptions = departure && checkinTime && !ordersState.loading && !ordersState.error
-    ? availableCheckoutTimes(arrival, checkinTime, departure, stayOrders, localAvailability.blockedDates)
+    ? availableCheckoutTimes(arrival, checkinTime, departure, stayOrders, stayBlockedDates)
     : [];
   useEffect(() => {
     if (!arrival || ordersState.loading || ordersState.error) return;
-    const options = availableCheckinTimes(arrival, stayOrders, localAvailability.blockedDates);
+    const options = availableCheckinTimes(arrival, stayOrders, stayBlockedDates);
     if (options.length && !options.includes(checkinTime)) {
       setCheckinTime(options.includes('14:00') ? '14:00' : options[0]);
     }
   }, [arrival, checkinTime, ordersState.data, ordersState.error, ordersState.loading, stay?.name]);
   useEffect(() => {
     if (!arrival || !departure || ordersState.loading || ordersState.error) return;
-    const options = availableCheckoutTimes(arrival, checkinTime, departure, stayOrders, localAvailability.blockedDates);
+    const options = availableCheckoutTimes(arrival, checkinTime, departure, stayOrders, stayBlockedDates);
     if (options.length && !options.includes(checkoutTime)) {
       setCheckoutTime(options.includes('11:00') ? '11:00' : options[0]);
     }
@@ -451,7 +475,7 @@ function StayPage() {
     if (!checkin || !checkout || checkout <= checkin) {
       return { available: false, message: 'Ngày trả phòng phải sau ngày nhận phòng.' };
     }
-    const available = isStayIntervalAvailable(checkin, checkinTime, checkout, checkoutTime, stayOrders, localAvailability.blockedDates);
+    const available = isStayIntervalAvailable(checkin, checkinTime, checkout, checkoutTime, stayOrders, stayBlockedDates);
     return available
       ? { available: true, message: '✓ Còn phòng trong khoảng ngày bạn chọn.' }
       : { available: false, message: 'Khoảng ngày/giờ này không còn trống hoặc chưa đủ 2 tiếng để dọn phòng.' };
@@ -600,8 +624,6 @@ function StayPage() {
                 'Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.'}
             </p>
           </div>
-          <p>Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.</p>
-        </div>
       </section>
       <aside className="booking-card stay-booking-card">
         <div className="stay-booking-price">{money(stay.price)} <small>/ đêm</small></div>
@@ -611,7 +633,7 @@ function StayPage() {
         <form onSubmit={bookNow}>
           <div className="form-grid">
             <CalendarDateInput label="Nhận phòng" value={arrival} min={todayKey} disabled={ordersState.loading || Boolean(ordersState.error)}
-              isDateDisabled={date => !hasCheckinAvailability(date, stayOrders, localAvailability.blockedDates)}
+              isDateDisabled={date => !hasCheckinAvailability(date, stayOrders, stayBlockedDates)}
               onChange={date => {
                 setArrival(date);
                 if (departure && departure <= date) setDeparture('');
@@ -623,9 +645,9 @@ function StayPage() {
               return next.toISOString().slice(0, 10);
             })() : todayKey}
               disabled={!arrival || !checkinTime || !checkinOptions.length || ordersState.loading || Boolean(ordersState.error)}
-              isDateDisabled={date => !availableCheckoutTimes(arrival, checkinTime, date, stayOrders, localAvailability.blockedDates).length}
+              isDateDisabled={date => !availableCheckoutTimes(arrival, checkinTime, date, stayOrders, stayBlockedDates).length}
               onChange={date => {
-                const options = availableCheckoutTimes(arrival, checkinTime, date, stayOrders, localAvailability.blockedDates);
+                const options = availableCheckoutTimes(arrival, checkinTime, date, stayOrders, stayBlockedDates);
                 setDeparture(date);
                 setCheckoutTime(options.includes(checkoutTime) ? checkoutTime : options.includes('11:00') ? '11:00' : options[0] || '');
                 setAvailabilityMessage('Chọn ngày và giờ để kiểm tra phòng trống.');
@@ -719,7 +741,7 @@ function BookingPage() {
   } : null;
   const isDirectBooking = Boolean(directItem);
   const [items] = useState(() => directItem ? [directItem] : readCart());
-  const [user] = useState(currentUser);
+  const user = useCurrentUser();
   const [schedules, setSchedules] = useState(() => items.map(item => ({
     checkin: item.checkin || '',
     checkout: item.checkout || '',
@@ -741,17 +763,37 @@ function BookingPage() {
   const [confirmation, setConfirmation] = useState(null);
   const [qrError, setQrError] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const ordersState = useLoad(async () => (await api.getOrders()).orders, [refresh]);
   const stayAvailabilityState = useLoad(async () => Promise.all(items.map(async item => {
-    if (!item.stayId) return { stayId: '', blockedDates: undefined };
-    const response = await api.getStay(item.stayId);
-    return { stayId: item.stayId, blockedDates: response.stay.blockedDates };
-  })), [items]);
+    if (!item.stayId) return { stayId: '', blockedDates: undefined, bookedSlots: [], stay: null };
+    const [availabilityRes, stayRes] = await Promise.all([
+      api.getStayAvailability(item.stayId),
+      api.getStay(item.stayId),
+    ]);
+    return {
+      stayId: item.stayId,
+      blockedDates: availabilityRes.blockedDates || [],
+      bookedSlots: availabilityRes.bookedSlots || [],
+      stay: stayRes.stay || null,
+    };
+  })), [items, refresh]);
+  const ordersState = stayAvailabilityState;
   const todayKey = localDateKey(new Date());
   const stayRows = items.map((item, index) => {
+    const serverStay = stayAvailabilityState.data?.find(entry => entry.stayId === item.stayId)?.stay;
+    const authoritativeItem = serverStay
+      ? {
+          ...item,
+          name: serverStay.name,
+          place: serverStay.place,
+          image: serverStay.image || item.image,
+          price: Number(serverStay.price) || 0,
+          ownerEmail: serverStay.ownerEmail || '',
+          maxGuests: serverStay.maxGuests || item.maxGuests,
+        }
+      : item;
     const nights = stayNights(schedules[index]?.checkin, schedules[index]?.checkout);
-    const subtotal = Number(item.price || 0) * nights;
-    return { item, index, schedule: schedules[index], nights, subtotal };
+    const subtotal = Number(authoritativeItem.price || 0) * nights * Number(authoritativeItem.rooms || 1);
+    return { item: authoritativeItem, index, schedule: schedules[index], nights, subtotal };
   });
   const subtotal = stayRows.reduce((total, row) => total + row.subtotal, 0);
   const serviceFee = stayRows.reduce((total, row) => total + row.nights * 50000, 0);
@@ -761,18 +803,20 @@ function BookingPage() {
     : 0;
   const total = subtotal + serviceFee - discount;
   const bookingOrderId = `OD${Date.now().toString().slice(-7)}`;
-  const qrUrl = `https://img.vietqr.io/image/970407-1833782388-compact2.png?${new URLSearchParams({
+  const qrUrl = `https://img.vietqr.io/image/${BANK_CONFIG.bin}-${BANK_CONFIG.accountNumber}-compact2.png?${new URLSearchParams({
     amount: String(total),
     addInfo: `DITRON ${transferReference}`,
-    accountName: 'NGUYEN TRONG KHUONG',
+    accountName: BANK_CONFIG.accountName,
   })}`;
 
   function ordersFor(item) {
     const localAvailability = readLocalAvailability(item);
     const sharedStay = stayAvailabilityState.data?.find(stay => stay.stayId === item.stayId);
     return {
-      orders: [...(ordersState.data || []), ...localAvailability.localOrders]
-        .filter(order => isOrderForStay(order, item)),
+      orders: [
+        ...(sharedStay?.bookedSlots || []),
+        ...localAvailability.localOrders.filter(order => isOrderForStay(order, item)),
+      ],
       blockedDates: Array.isArray(sharedStay?.blockedDates)
         ? new Set(sharedStay.blockedDates)
         : localAvailability.blockedDates,
@@ -880,9 +924,9 @@ function BookingPage() {
       const itemDiscount = subtotal ? Math.round(discount * roomSubtotal / subtotal) : 0;
       return {
         stayName: item.name,
-        stayId: /^[a-f\d]{24}$/i.test(item.stayId) ? item.stayId : undefined,
+        stayId: item.stayId || undefined,
         guestName: String(form.get('guestName') || '').trim(),
-        guestEmail: String(form.get('email') || '').trim().toLowerCase(),
+        guestEmail: String(user?.email || form.get('email') || '').trim().toLowerCase(),
         phone: String(form.get('phone') || '').trim(),
         checkin: schedule.checkin,
         checkout: schedule.checkout,
@@ -962,6 +1006,7 @@ function BookingPage() {
     }
   }
 
+  if (!user) return <Page title="Xác nhận chuyến đi"><div className="notice">Vui lòng đăng nhập để đặt phòng và bảo vệ thông tin giao dịch của bạn. <Link to="/account">Đăng nhập ngay</Link></div></Page>;
   if (!items.length) return <Page title="Đặt phòng"><div className="empty-state">Bạn chưa chọn chỗ nghỉ. <Link to="/search">Tìm chỗ nghỉ</Link></div></Page>;
   return <>
     <Page title="Xác nhận chuyến đi" className="booking-page">
@@ -974,7 +1019,7 @@ function BookingPage() {
             <div className="form-grid">
               <label>Họ và tên<input name="guestName" autoComplete="name" minLength="2" maxLength="80" placeholder="Nguyễn Minh Anh" required defaultValue={user?.name || ''} /></label>
               <label>Số điện thoại<input name="phone" type="tel" autoComplete="tel" pattern="[0-9+() .-]{8,20}" maxLength="20" placeholder="09xx xxx xxx" required defaultValue={user?.phone || ''} /></label>
-              <label className="booking-form-full">Email nhận xác nhận<input name="email" type="email" autoComplete="email" maxLength="150" placeholder="ban@email.com" required defaultValue={user?.email || ''} /></label>
+              <label className="booking-form-full">Email nhận xác nhận (gắn theo tài khoản)<input name="email" type="email" autoComplete="email" maxLength="150" required value={user?.email || ''} readOnly /></label>
             </div>
           </section>
           {stayRows.map(({ item, index, schedule, nights }) => {
@@ -1069,11 +1114,11 @@ function BookingPage() {
       <h2 id="bankTransferTitle">Quét mã để chuyển khoản</h2>
       <p>Vui lòng chuyển đúng số tiền và nội dung bên dưới.</p>
       <p className="muted">Chọn ngày nhận phòng và trả phòng để tạo mã QR đúng số tiền.</p>
-      {!qrError && <img src={qrUrl} alt="Mã QR chuyển khoản Techcombank" onError={() => setQrError(true)} />}
+      {!qrError && <img src={qrUrl} alt={`Mã QR chuyển khoản ${BANK_CONFIG.bankName}`} onError={() => setQrError(true)} />}
       {qrError && <p className="notice">Không tải được mã QR. Bạn vẫn có thể chuyển khoản thủ công theo thông tin bên dưới.</p>}
       <div className="bank-transfer-details">
-        <p><strong>Techcombank</strong> · 1833782388</p>
-        <p>Chủ tài khoản: NGUYEN TRONG KHUONG</p>
+        <p><strong>{BANK_CONFIG.bankName}</strong> · {BANK_CONFIG.accountNumber}</p>
+        <p>Chủ tài khoản: {BANK_CONFIG.accountName}</p>
         <p>Số tiền: <strong>{money(total)}</strong></p>
         <p>Nội dung: <strong>DITRON {transferReference}</strong></p>
       </div>
@@ -1141,7 +1186,7 @@ function avatarStorageError(error) {
 }
 
 function AccountPage() {
-  const [user, setUser] = useState(currentUser);
+  const user = useCurrentUser();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [savedAvatar, setSavedAvatar] = useState('');
@@ -1165,18 +1210,8 @@ function AccountPage() {
   }, [user?.email, user?.role]);
 
   useEffect(() => {
-    const refreshUser = () => {
-      const nextUser = currentUser();
-      setUser(nextUser);
-      if (!nextUser) setMode('login');
-    };
-    window.addEventListener('storage', refreshUser);
-    window.addEventListener('odau-state', refreshUser);
-    return () => {
-      window.removeEventListener('storage', refreshUser);
-      window.removeEventListener('odau-state', refreshUser);
-    };
-  }, []);
+    if (!user && mode === 'profile') setMode('login');
+  }, [user, mode]);
 
   useEffect(() => {
     setAvatarPreview('');
@@ -1264,16 +1299,32 @@ function AccountPage() {
     }
   }
 
+  async function logoutAllDevices() {
+    if (!window.confirm('Thu hồi toàn bộ phiên đăng nhập trên mọi thiết bị?')) return;
+    setError('');
+    setNotice('');
+    try {
+      await api.logoutAll();
+      localStorage.removeItem('odauToken');
+      localStorage.removeItem('odauUser');
+      localStorage.removeItem('odauSession');
+      window.dispatchEvent(new Event('odau-state'));
+      setMode('login');
+      setNotice('Đã thu hồi mọi phiên đăng nhập. Vui lòng đăng nhập lại.');
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
   async function submit(event) {
     event.preventDefault(); setError(''); setNotice('');
     const form = new FormData(event.currentTarget);
     try {
       let result;
       if (mode === 'profile') {
-        result = await api.updateProfile({ email: user.email, name: form.get('name'), phone: form.get('phone') });
+        result = await api.updateProfile({ name: form.get('name'), phone: form.get('phone') });
         localStorage.setItem('odauUser', JSON.stringify(result.user));
-        setUser(result.user); setNotice('Đã cập nhật hồ sơ.');
         window.dispatchEvent(new Event('odau-state'));
+        setNotice('Đã cập nhật hồ sơ.');
       } else {
         const payload = {
           email: form.get('email'), password: form.get('password'),
@@ -1284,7 +1335,6 @@ function AccountPage() {
         localStorage.setItem('odauToken', result.token);
         localStorage.setItem('odauUser', JSON.stringify(result.user));
         localStorage.setItem('odauSession', result.user.email);
-        setUser(result.user);
         window.dispatchEvent(new Event('odau-state'));
         navigate('/');
       }
@@ -1304,6 +1354,7 @@ function AccountPage() {
       ? createdDate.toLocaleDateString('vi-VN')
       : '';
     return <Page title="Tài khoản của bạn" className="account-page">
+      <Notice error={error}>{notice && <div className="notice success">{notice}</div>}</Notice>
       <div className="account-dashboard">
         <section className="account-panel account-profile-card" aria-label="Hồ sơ và ảnh đại diện">
           <div className="account-avatar-wrap">
@@ -1357,6 +1408,7 @@ function AccountPage() {
               <button className="btn" type="button" onClick={() => setMode('profile')}>Cập nhật hồ sơ</button>
               <Link className="btn btn-outline" to="/orders">Đơn đặt phòng</Link>
               {user.role === 'guest' && <Link className="btn btn-outline" to="/vouchers">Voucher</Link>}
+              <button className="btn btn-outline danger-text" type="button" onClick={logoutAllDevices}>Đăng xuất mọi thiết bị</button>
             </nav>
           </section>
         </div>
@@ -1378,7 +1430,7 @@ function AccountPage() {
 }
 
 function OrdersPage() {
-  const user = currentUser();
+  const user = useCurrentUser();
   const [refresh, setRefresh] = useState(0);
   const [filter, setFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -1530,7 +1582,7 @@ function OrdersPage() {
 }
 
 function VouchersPage() {
-  const user = currentUser();
+  const user = useCurrentUser();
   return <Page title="Voucher hiện có">
     <p className="section-lead">Các mã ưu đãi đang dùng được khi đặt phòng.</p>
     {!user && <div className="notice">Đăng nhập để xem ưu đãi dành cho tài khoản của bạn. <Link to="/account">Đăng nhập</Link></div>}
@@ -1547,11 +1599,18 @@ function VouchersPage() {
 }
 
 function OwnerPage() {
-  const user = currentUser();
+  const user = useCurrentUser();
+  const canAccessOwner = Boolean(user && ['owner', 'admin'].includes(user.role));
   const ownerEmail = user?.email || '';
   const [refresh, setRefresh] = useState(0);
-  const staysState = useLoad(async () => (await api.getStays({ ownerEmail, includeHidden: 'true' })).stays, [ownerEmail, refresh]);
-  const ordersState = useLoad(async () => (await api.getOrders({ ownerEmail })).orders, [ownerEmail, refresh]);
+  const staysState = useLoad(
+    async () => canAccessOwner ? (await api.getStays({ ownerEmail, includeHidden: 'true' })).stays : [],
+    [canAccessOwner, ownerEmail, refresh],
+  );
+  const ordersState = useLoad(
+    async () => canAccessOwner ? (await api.getOrders({ ownerEmail })).orders : [],
+    [canAccessOwner, ownerEmail, refresh],
+  );
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('properties');
   const [editingStay, setEditingStay] = useState(null);
@@ -1910,33 +1969,118 @@ function OwnerPage() {
 }
 
 function AdminPage() {
-  const user = currentUser();
+  const user = useCurrentUser();
+  const isAdmin = user?.role === 'admin';
   const [refresh, setRefresh] = useState(0);
-  const stays = useLoad(async () => (await api.getStays({ includeHidden: 'true' })).stays, [refresh]);
-  const categories = useLoad(async () => (await api.getCategories()).categories, [refresh]);
-  const users = useLoad(async () => (await api.getUsers()).users, []);
-  const orders = useLoad(async () => (await api.getOrders()).orders, [refresh]);
+  const [logSeverity, setLogSeverity] = useState('ALL');
+  const [logQuery, setLogQuery] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const stays = useLoad(async () => isAdmin ? (await api.getStays({ includeHidden: 'true' })).stays : [], [isAdmin, refresh]);
+  const categories = useLoad(async () => isAdmin ? (await api.getCategories()).categories : [], [isAdmin, refresh]);
+  const users = useLoad(async () => isAdmin ? (await api.getUsers()).users : [], [isAdmin, refresh]);
+  const orders = useLoad(async () => isAdmin ? (await api.getOrders()).orders : [], [isAdmin, refresh]);
+  const auditLogs = useLoad(
+    async () => isAdmin
+      ? (await api.getAuditLogs({ severity: logSeverity, q: logQuery, limit: 80 })).logs
+      : [],
+    [isAdmin, logSeverity, logQuery, refresh],
+  );
   async function removeStay(id) {
     if (!window.confirm('Xóa chỗ nghỉ này?')) return;
+    setError(''); setNotice('');
     try { await api.deleteStay(id); setRefresh(value => value + 1); } catch (e) { setError(e.message); }
   }
   async function removeCategory(id) {
+    setError(''); setNotice('');
     try { await api.deleteCategory(id); setRefresh(value => value + 1); } catch (e) { setError(e.message); }
   }
   async function addCategory(event) {
-    event.preventDefault(); const form = new FormData(event.currentTarget);
+    event.preventDefault(); setError(''); setNotice('');
+    const form = new FormData(event.currentTarget);
     try { await api.createCategory({ name: form.get('name'), icon: form.get('icon') }); event.currentTarget.reset(); setRefresh(value => value + 1); }
     catch (e) { setError(e.message); }
   }
-  if (!user || user.role !== 'admin') return <Page title="Quản trị"><div className="notice">Khu vực dành cho quản trị viên. <Link to="/account">Đăng nhập</Link></div></Page>;
-  return <Page title="Bảng điều khiển quản trị"><Notice error={error} />
+  async function toggleLock(targetUser) {
+    const nextLocked = !targetUser.isLocked;
+    const actionLabel = nextLocked ? `khóa tài khoản ${targetUser.email} và thu hồi mọi phiên đăng nhập` : `mở khóa tài khoản ${targetUser.email}`;
+    if (!window.confirm(`Bạn có chắc muốn ${actionLabel}?`)) return;
+    setError(''); setNotice('');
+    try {
+      const res = await api.toggleUserLock(targetUser._id, nextLocked, nextLocked ? 'Khóa từ bảng quản trị' : 'Mở khóa từ bảng quản trị');
+      setNotice(res.message);
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  async function exportLogs() {
+    setError(''); setNotice('');
+    try {
+      const text = await api.exportAuditLogs();
+      const blob = new Blob([text], { type: 'application/x-ndjson;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `di-tron-security-audit-${localDateKey(new Date())}.jsonl`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setNotice('Đã xuất file nhật ký bảo mật (.jsonl).');
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  if (!isAdmin) return <Page title="Quản trị"><div className="notice">Khu vực dành cho quản trị viên. <Link to="/account">Đăng nhập</Link></div></Page>;
+  return <Page title="Bảng điều khiển quản trị">
+    <Notice error={error}>{notice && <div className="notice success">{notice}</div>}</Notice>
     <div className="stats-grid"><div className="stat-card"><strong>{stays.data?.length || 0}</strong><span>Chỗ nghỉ</span></div><div className="stat-card"><strong>{orders.data?.length || 0}</strong><span>Đơn đặt</span></div><div className="stat-card"><strong>{users.data?.length || 0}</strong><span>Tài khoản</span></div><div className="stat-card"><strong>{categories.data?.length || 0}</strong><span>Danh mục</span></div></div>
     <section className="management-section"><h2>Chỗ nghỉ</h2><div className="admin-list">{(stays.data || []).map(stay => <div className="admin-row" key={stay._id}><span>{stay.name} · {stay.place} · {money(stay.price)}</span><button className="text-button danger-text" onClick={() => removeStay(stay._id)}>Xóa</button></div>)}</div></section>
     <section className="management-section"><h2>Danh mục</h2><form className="inline-form" onSubmit={addCategory}><input name="icon" placeholder="Biểu tượng" /><input name="name" required placeholder="Tên danh mục" /><button className="btn">Thêm</button></form>
       <div className="admin-list">{(categories.data || []).map(category => <div className="admin-row" key={category._id}><span>{category.icon} {category.name}</span><button className="text-button danger-text" onClick={() => removeCategory(category._id)}>Xóa</button></div>)}</div>
     </section>
-    <section className="management-section"><h2>Người dùng &amp; đơn đặt</h2><p>{users.data?.length || 0} tài khoản · {orders.data?.length || 0} đơn đặt phòng</p></section>
+    <section className="management-section">
+      <h2>Quản lý tài khoản &amp; Cô lập sự cố ({users.data?.length || 0})</h2>
+      <div className="admin-list">{(users.data || []).map(account => <div className="admin-row" key={account._id}>
+        <span>
+          <strong>{account.name}</strong> · {account.email} ({account.role})
+          <span className={account.isLocked ? 'user-locked-badge' : 'user-active-badge'}>{account.isLocked ? 'Đã khóa' : 'Hoạt động'}</span>
+        </span>
+        {String(account._id) !== String(user._id) ? (
+          <button type="button" className={`text-button ${account.isLocked ? '' : 'danger-text'}`} onClick={() => toggleLock(account)}>
+            {account.isLocked ? 'Mở khóa' : 'Khóa tài khoản'}
+          </button>
+        ) : <span className="muted small">Đang đăng nhập</span>}
+      </div>)}</div>
+    </section>
+    <section className="management-section">
+      <h2>Nhật ký bảo mật &amp; Hoạt động (Audit Log)</h2>
+      <div className="audit-toolbar">
+        <select aria-label="Lọc mức độ log" value={logSeverity} onChange={event => setLogSeverity(event.target.value)}>
+          <option value="ALL">Tất cả mức độ</option>
+          <option value="INFO">INFO</option>
+          <option value="WARN">WARN</option>
+          <option value="CRITICAL">CRITICAL</option>
+        </select>
+        <input aria-label="Tìm trong nhật ký" placeholder="Tìm theo sự kiện, email, IP, đường dẫn…" value={logQuery} onChange={event => setLogQuery(event.target.value)} />
+        <button type="button" className="btn btn-outline" onClick={() => setRefresh(value => value + 1)}>Làm mới</button>
+        <button type="button" className="btn" onClick={exportLogs}>Xuất log (.jsonl)</button>
+      </div>
+      {auditLogs.error && <Notice error={auditLogs.error} />}
+      <div className="audit-table-wrap"><table className="audit-table"><thead><tr>
+        <th>Thời gian</th><th>Mức độ</th><th>Sự kiện</th><th>Tác nhân</th><th>IP</th><th>Chi tiết</th>
+      </tr></thead><tbody>
+        {(auditLogs.data || []).map(entry => <tr key={entry.id}>
+          <td>{formattedDateTime(entry.timestamp)}</td>
+          <td><span className={`sev-badge sev-${String(entry.severity || 'info').toLowerCase()}`}>{entry.severity}</span></td>
+          <td><code>{entry.event}</code><div><small className="muted">{entry.category} · {entry.outcome}</small></div></td>
+          <td>{entry.actor?.email || 'anonymous'}<div><small className="muted">{entry.actor?.role || 'anonymous'}</small></div></td>
+          <td><code>{entry.ip}</code></td>
+          <td><code>{entry.method ? `${entry.method} ${entry.path}` : ''}{entry.target ? ` · target=${JSON.stringify(entry.target)}` : ''}{entry.detail && Object.keys(entry.detail).length ? ` · ${JSON.stringify(entry.detail)}` : ''}</code></td>
+        </tr>)}
+        {!auditLogs.loading && !(auditLogs.data || []).length && <tr><td colSpan="6" className="owner-empty-cell">Chưa có bản ghi nhật ký phù hợp.</td></tr>}
+      </tbody></table></div>
+    </section>
   </Page>;
 }
 

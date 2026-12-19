@@ -1,4 +1,6 @@
 const nodemailer = require('nodemailer');
+const { isValidSingleEmail } = require('../middleware/security');
+const { logSecurityEvent } = require('./auditLogger');
 
 let cachedTransporter = null;
 let cachedAuthKey = '';
@@ -155,16 +157,33 @@ const buildEmailContent = (order, eventType) => {
 };
 
 const sendOrderStatusEmail = async (order, eventType) => {
+  const target = { type: 'order', id: order?.orderCode || String(order?._id || '') };
   try {
     const mailConfig = getTransporter();
     if (!mailConfig) {
       console.warn('[Mail] Bỏ qua gửi mail vì chưa cấu hình MAIL_USER / MAIL_PASS trong file .env');
+      logSecurityEvent({
+        event: 'MAIL_SKIPPED',
+        severity: 'INFO',
+        category: 'MAIL',
+        outcome: 'SUCCESS',
+        target,
+        detail: { eventType, reason: 'MAIL_NOT_CONFIGURED' },
+      });
       return { sent: false, skipped: true };
     }
 
     const recipient = String(order?.guestEmail || '').trim().toLowerCase();
-    if (!recipient || !recipient.includes('@')) {
+    if (!isValidSingleEmail(recipient)) {
       console.warn('[Mail] Bỏ qua gửi mail vì email khách không hợp lệ:', order?.orderCode);
+      logSecurityEvent({
+        event: 'MAIL_RECIPIENT_BLOCKED',
+        severity: 'WARN',
+        category: 'MAIL',
+        outcome: 'BLOCKED',
+        target,
+        detail: { eventType, recipient },
+      });
       return { sent: false, skipped: true };
     }
 
@@ -173,19 +192,39 @@ const sendOrderStatusEmail = async (order, eventType) => {
       return { sent: false, skipped: true };
     }
 
-    const fromName = (process.env.MAIL_FROM_NAME || 'Đi Trốn').trim().replace(/"/g, '');
+    const fromName = (process.env.MAIL_FROM_NAME || 'Đi Trốn')
+      .replace(/[\r\n"]/g, ' ')
+      .trim() || 'Đi Trốn';
+    const safeSubject = String(content.subject || '').replace(/[\r\n]+/g, ' ').trim();
+
     await mailConfig.transporter.sendMail({
       from: `"${fromName}" <${mailConfig.user}>`,
       to: recipient,
-      subject: content.subject,
+      subject: safeSubject,
       text: content.text,
       html: content.html,
     });
 
     console.log(`[Mail] Đã gửi mail (${eventType}) cho đơn ${order.orderCode || order._id} tới ${recipient}`);
+    logSecurityEvent({
+      event: 'MAIL_SENT',
+      severity: 'INFO',
+      category: 'MAIL',
+      outcome: 'SUCCESS',
+      target,
+      detail: { eventType, recipient },
+    });
     return { sent: true };
   } catch (error) {
     console.error(`[Mail] Gửi mail thất bại (${eventType}) cho đơn ${order?.orderCode || order?._id}:`, error.message);
+    logSecurityEvent({
+      event: 'MAIL_FAILED',
+      severity: 'WARN',
+      category: 'MAIL',
+      outcome: 'FAILED',
+      target,
+      detail: { eventType, error: error.message },
+    });
     return { sent: false, error: error.message };
   }
 };

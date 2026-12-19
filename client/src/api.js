@@ -1,5 +1,12 @@
 const API_BASE = '/api';
 
+function clearClientSession() {
+  localStorage.removeItem('odauToken');
+  localStorage.removeItem('odauUser');
+  localStorage.removeItem('odauSession');
+  window.dispatchEvent(new Event('odau-state'));
+}
+
 export async function request(endpoint, options = {}) {
   const headers = { 'Content-Type': 'application/json', ...options.headers };
   const token = localStorage.getItem('odauToken');
@@ -8,6 +15,9 @@ export async function request(endpoint, options = {}) {
   const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 401 && token && !endpoint.startsWith('/auth/login')) {
+      clearClientSession();
+    }
     throw new Error(data.message || 'Không thể xử lý yêu cầu. Vui lòng thử lại.');
   }
   return data;
@@ -21,6 +31,7 @@ export const api = {
     return request(`/stays${query.size ? `?${query}` : ''}`, { cache: 'no-store' });
   },
   getStay: id => request(`/stays/${encodeURIComponent(id)}`, { cache: 'no-store' }),
+  getStayAvailability: id => request(`/stays/${encodeURIComponent(id)}/availability`, { cache: 'no-store' }),
   createStay: stay => request('/stays', { method: 'POST', body: JSON.stringify(stay) }),
   updateStay: (id, updates) =>
     request(`/stays/${id}`, { method: 'PUT', body: JSON.stringify(updates) }),
@@ -33,7 +44,7 @@ export const api = {
     const query = new URLSearchParams(
       Object.entries(params).filter(([, value]) => value !== '' && value != null),
     );
-    return request(`/orders${query.size ? `?${query}` : ''}`);
+    return request(`/orders${query.size ? `?${query}` : ''}`, { cache: 'no-store' });
   },
   getReviews: stayId => request(`/reviews?stayId=${encodeURIComponent(stayId)}`, { cache: 'no-store' }),
   getReviewEligibility: stayId =>
@@ -58,5 +69,27 @@ export const api = {
     method: 'PUT',
     body: JSON.stringify(profile),
   }),
-  getUsers: () => request('/auth/users'),
+  logoutAll: () => request('/auth/logout-all', { method: 'POST' }),
+  getUsers: () => request('/auth/users', { cache: 'no-store' }),
+  toggleUserLock: (id, isLocked, reason = '') => request(`/auth/users/${encodeURIComponent(id)}/lock`, {
+    method: 'PUT',
+    body: JSON.stringify({ isLocked, reason }),
+  }),
+  getAuditLogs: (params = {}) => {
+    const query = new URLSearchParams(
+      Object.entries(params).filter(([, value]) => value !== '' && value != null),
+    );
+    return request(`/admin/audit-logs${query.size ? `?${query}` : ''}`, { cache: 'no-store' });
+  },
+  exportAuditLogs: async () => {
+    const headers = {};
+    const token = localStorage.getItem('odauToken');
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(`${API_BASE}/admin/audit-logs/export`, { headers, cache: 'no-store' });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.message || 'Không thể xuất nhật ký bảo mật.');
+    }
+    return response.text();
+  },
 };

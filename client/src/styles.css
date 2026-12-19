@@ -33,3 +33,18 @@
 .calendar-date-field{position:relative;display:grid;align-content:start;gap:7px;min-width:0;color:var(--muted);font-size:12px;font-weight:700}.calendar-date-trigger{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:43px;padding:10px 12px;border:1px solid var(--border);border-radius:11px;background:#fff;color:#192c27;text-align:left;font-weight:400}.calendar-date-trigger:disabled{cursor:not-allowed;opacity:.55}.availability-calendar{position:absolute;top:100%;left:0;z-index:10;width:min(320px,calc(100vw - 42px));margin-top:5px;padding:13px;border:1px solid var(--border);border-radius:14px;background:#fff;box-shadow:0 12px 32px #192c2720;color:#192c27}.availability-calendar-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.availability-calendar-heading button,.availability-calendar-grid button{display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:inherit}.availability-calendar-heading button{width:34px;height:34px;font-size:22px}.availability-calendar-heading button:hover,.availability-calendar-grid button:not(:disabled):hover{background:var(--soft)}.availability-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.availability-calendar-grid>*{min-width:0;height:34px}.availability-weekday{display:grid;place-items:center;color:var(--muted);font-size:10px}.availability-calendar-grid button{font-size:12px}.availability-calendar-grid button:disabled{cursor:not-allowed;color:#bdc4c0;text-decoration:line-through}.availability-calendar-grid button.selected{background:var(--green);color:#fff}.availability-calendar-blank{display:block}.availability-calendar-hint{margin:10px 0 0;color:var(--muted);font-size:10px;font-weight:400}.stay-time-field{min-width:0}
 
 .version-badge{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--soft);border:1px solid var(--border)}
+
+.audit-toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.audit-toolbar input,.audit-toolbar select{padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--surface,#fff);color:var(--text,#111);font:inherit}
+.audit-toolbar input{flex:1;min-width:200px}
+.audit-table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:14px;background:var(--surface,#fff)}
+.audit-table{width:100%;border-collapse:collapse;font-size:13px}
+.audit-table th,.audit-table td{padding:10px 12px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+.audit-table th{background:var(--soft);font-weight:700;white-space:nowrap}
+.audit-table code{font-size:12px;word-break:break-word}
+.sev-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.3px}
+.sev-info{background:#e0f2fe;color:#0369a1}
+.sev-warn{background:#fef3c7;color:#b45309}
+.sev-critical{background:#fee2e2;color:#b91c1c}
+.user-locked-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#fee2e2;color:#b91c1c;margin-left:8px}
+.user-active-badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#dcfce7;color:#15803d;margin-left:8px}
