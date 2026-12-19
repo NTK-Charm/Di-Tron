@@ -581,10 +581,24 @@ function StayPage() {
           <h2>Tiện nghi nổi bật</h2>
           <div className="amenities">{amenities.length ? amenities.map(item => <span key={item}>{item}</span>) : <span>Tiện nghi thoải mái cho kỳ nghỉ của bạn</span>}</div>
         </div>
-        <div className="stay-detail-panel host-panel">
-          <h2>Gặp gỡ host của bạn</h2>
-          <div className="host-summary-card"><span className="host-avatar">{(stay.ownerEmail || 'H').slice(0, 1).toUpperCase()}</span>
-            <div><strong>{stay.ownerEmail ? stay.ownerEmail.split('@')[0] : 'Chủ nhà'}</strong><p>Host trên Đi Trốn · {stay.place}</p></div>
+                  <div className="stay-detail-panel host-panel">
+            <h2>Gặp gỡ host của bạn</h2>
+            <div className="host-summary-card">
+              <span className="host-avatar">
+                {(stay.ownerName || stay.ownerEmail || 'H').trim().charAt(0).toUpperCase()}
+              </span>
+              <div>
+                <strong>{stay.ownerName || (stay.ownerEmail ? stay.ownerEmail.split('@')[0] : 'Chủ nhà')}</strong>
+                <div className="muted">
+                  {[stay.badge || 'Host trên Đi Trốn', stay.place].filter(Boolean).join(' · ')}
+                </div>
+                {stay.ownerEmail && <div className="muted">Liên hệ: {stay.ownerEmail}</div>}
+              </div>
+            </div>
+            <p>
+              {stay.ownerBio ||
+                'Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.'}
+            </p>
           </div>
           <p>Chủ nhà sẽ nhận được yêu cầu đặt phòng và thông tin liên hệ của bạn sau khi xác nhận.</p>
         </div>
@@ -1368,16 +1382,32 @@ function OrdersPage() {
   const [refresh, setRefresh] = useState(0);
   const [filter, setFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const state = useLoad(async () => user?.email ? (await api.getOrders({ guestEmail: user.email })).orders : [], [user?.email, refresh]);
   const staysState = useLoad(async () => (await api.getStays()).stays, []);
   const todayKey = localDateKey(new Date());
   const orders = state.data || [];
+  const statusLabels = {
+    pending: 'Chờ xác nhận',
+    confirmed: 'Đã xác nhận',
+    cancelled: 'Đã hủy',
+    completed: 'Đã hoàn thành',
+  };
   const filters = [
     { id: 'all', label: 'Tất cả' },
     { id: 'upcoming', label: 'Sắp tới' },
     { id: 'history', label: 'Lịch sử' },
     { id: 'cancelled', label: 'Đã hủy' },
   ];
+  useEffect(() => {
+    setCopiedCode(false);
+    if (!selectedOrder) return;
+    const onKeyDown = event => {
+      if (event.key === 'Escape') setSelectedOrder(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedOrder]);
   const visibleOrders = orders.filter(order => {
     const cancelled = ['cancelled', 'Đã hủy'].includes(order.status);
     const completed = ['completed', 'Đã hoàn thành'].includes(order.status);
@@ -1395,9 +1425,20 @@ function OrdersPage() {
         && (!order.ownerEmail || String(stay.ownerEmail || '').toLowerCase() === String(order.ownerEmail).toLowerCase())));
     return { ...(currentStay || {}), ...snapshot, name: snapshot.name || order.stayName };
   };
-  async function cancelOrder(id) {
-    try { await api.updateOrder(id, 'cancelled'); setRefresh(value => value + 1); }
+  async function cancelOrder(order) {
+    const label = order.orderCode || order.stayName || order._id;
+    if (!window.confirm(`Bạn có chắc muốn hủy đơn ${label}?`)) return;
+    try { await api.updateOrder(order._id, 'cancelled'); setRefresh(value => value + 1); }
     catch (error) { window.alert(error.message); }
+  }
+  async function copyOrderCode(code) {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      window.alert(`Mã đơn của bạn: ${code}`);
+    }
   }
   return <Page title="Đơn đặt phòng">
     {!user && <div className="notice">Đăng nhập để xem đơn đặt phòng của bạn. <Link to="/account">Đăng nhập</Link></div>}
@@ -1417,12 +1458,7 @@ function OrdersPage() {
       const cancelled = ['cancelled', 'Đã hủy'].includes(order.status);
       const canCancel = !cancelled && !['completed', 'Đã hoàn thành'].includes(order.status)
         && (order.checkout || order.departure || '') >= todayKey;
-      const statusLabel = {
-        pending: 'Chờ xác nhận',
-        confirmed: 'Đã xác nhận',
-        cancelled: 'Đã hủy',
-        completed: 'Đã hoàn thành',
-      }[order.status] || order.status;
+      const statusLabel = statusLabels[order.status] || order.status;
       return <article className="order-card customer-order-card" key={order._id}>
         {stay.image ? <img className="order-stay-image" src={stay.image} alt={stay.name || order.stayName} /> : <div className="order-stay-image order-stay-placeholder">Đi Trốn</div>}
         <div className="order-card-main">
@@ -1436,7 +1472,7 @@ function OrdersPage() {
           <strong>{money(order.total)}</strong><span className={`status status-${order.status}`}>{statusLabel}</span>
           <div className="order-actions">
             <button className="text-button" type="button" onClick={() => setSelectedOrder(order)}>Chi tiết</button>
-            {canCancel && <button className="text-button danger-text" type="button" onClick={() => cancelOrder(order._id)}>Hủy đơn</button>}
+            {canCancel && <button className="text-button danger-text" type="button" onClick={() => cancelOrder(order)}>Hủy đơn</button>}
           </div>
         </div>
       </article>;
@@ -1444,19 +1480,29 @@ function OrdersPage() {
     {selectedOrder && (() => {
       const stay = orderStayDetails(selectedOrder);
       const stayId = stay.stayId || stay._id || selectedOrder.stayId;
+      const orderCode = selectedOrder.orderCode || selectedOrder._id;
+      const hostContact = [stay.ownerName, selectedOrder.ownerEmail || stay.ownerEmail].filter(Boolean).join(' · ');
       const paymentStatus = {
         unpaid: 'Chưa thanh toán',
         reported_pending_verification: 'Chờ đối soát',
         paid: 'Đã thanh toán',
         not_required: 'Không yêu cầu thanh toán trước',
       }[selectedOrder.paymentStatus] || selectedOrder.paymentStatus || 'Chưa cập nhật';
-      return <div className="booking-modal-backdrop">
+      return <div className="booking-modal-backdrop" onClick={event => {
+        if (event.target === event.currentTarget) setSelectedOrder(null);
+      }}>
         <section className="booking-confirmation-dialog order-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="orderDetailTitle">
           <button className="order-detail-close" type="button" aria-label="Đóng chi tiết đơn" onClick={() => setSelectedOrder(null)}>×</button>
-          <p className="eyebrow">{selectedOrder.orderCode || selectedOrder._id}</p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <p className="eyebrow" style={{ margin: 0 }}>{orderCode}</p>
+            <button className="text-button" type="button" onClick={() => copyOrderCode(orderCode)}>
+              {copiedCode ? '✓ Đã sao chép' : 'Sao chép mã'}
+            </button>
+          </div>
           <h2 id="orderDetailTitle">{stay.name}</h2>
           {stay.image && <img className="order-detail-image" src={stay.image} alt={stay.name} />}
           <div className="order-detail-grid">
+            <div><span>Trạng thái đơn</span><strong>{statusLabels[selectedOrder.status] || selectedOrder.status}</strong></div>
             <div><span>Địa điểm</span><strong>{stay.place || 'Chưa lưu'}</strong></div>
             <div><span>Loại chỗ nghỉ</span><strong>{stay.type || 'Chưa lưu'}</strong></div>
             <div><span>Ngày đặt</span><strong>{formattedDateTime(selectedOrder.createdAt)}</strong></div>
@@ -1469,6 +1515,7 @@ function OrdersPage() {
             {selectedOrder.voucherCode && <div><span>Voucher đã dùng</span><strong>{selectedOrder.voucherCode} · giảm {money(selectedOrder.discountAmount)}</strong></div>}
             <div><span>Người đặt</span><strong>{selectedOrder.guestName} · {selectedOrder.guestEmail}</strong></div>
             {selectedOrder.phone && <div><span>Số điện thoại</span><strong>{selectedOrder.phone}</strong></div>}
+            {hostContact && <div><span>Liên hệ chủ nhà</span><strong>{hostContact}</strong></div>}
             {selectedOrder.note && <div className="order-detail-full"><span>Ghi chú</span><strong>{selectedOrder.note}</strong></div>}
             {stay.features && <div className="order-detail-full"><span>Tiện nghi / mô tả</span><strong>{stay.features}</strong></div>}
           </div>
