@@ -2,9 +2,21 @@ const express = require('express');
 const router = express.Router();
 const Stay = require('../models/Stay');
 const Order = require('../models/Order');
+const User = require('../models/User');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
 const { escapeRegex, isSafeImageSource, isValidSingleEmail } = require('../middleware/security');
 const { logSecurityEvent } = require('../services/auditLogger');
+const {
+  todayVietnamKey,
+  validDate,
+  validTime,
+  stayNights,
+  resolveMaxGuests,
+  parseGuestCount,
+  orderBelongsToStay,
+  findBlockedDateConflict,
+  hasCleaningBufferConflict,
+} = require('../services/bookingUtils');
 
 const ALLOWED_STAY_UPDATE_FIELDS = [
   'name',
@@ -54,20 +66,22 @@ function canManageStay(user, stay) {
   return user.role === 'owner' && String(stay.ownerEmail || '').toLowerCase() === user.email;
 }
 
-function orderBelongsToStay(order, stay) {
-  const stayId = String(stay._id || '');
-  const orderStayId = String(order.stayId || '');
-  if (stayId && orderStayId) return stayId === orderStayId;
-  if ((order.stayName || order.stay) !== stay.name) return false;
-  const stayOwner = String(stay.ownerEmail || '').trim().toLowerCase();
-  const orderOwner = String(order.ownerEmail || '').trim().toLowerCase();
-  return !stayOwner || !orderOwner || stayOwner === orderOwner;
+function sanitizeStayForViewer(stay, user) {
+  if (!stay) return stay;
+  const plain = typeof stay.toObject === 'function' ? stay.toObject() : { ...stay };
+  if (!user) {
+    delete plain.ownerEmail;
+  }
+  return plain;
 }
 
-// GET /api/stays - Lấy danh sách chỗ ở có bộ lọc
+// GET /api/stays - Lấy danh sách chỗ ở có bộ lọc (gồm cả lịch trống & số khách)
 router.get('/', optionalAuth, async (req, res, next) => {
   try {
-    const { destination, place, type, minPrice, maxPrice, amenities, ownerEmail, q, includeHidden } = req.query;
+    const {
+      destination, place, type, minPrice, maxPrice, amenities, ownerEmail, q, includeHidden,
+      checkin, checkout, checkinTime, checkoutTime, guests,
+    } = req.query;
     const filter = {};
 
     const normalizedOwnerEmail = typeof ownerEmail === 'string' ? ownerEmail.trim().toLowerCase() : '';
@@ -125,8 +139,57 @@ router.get('/', optionalAuth, async (req, res, next) => {
       ];
     }
 
-    const stays = await Stay.find(filter).sort({ rating: -1, createdAt: -1 });
-    res.json({ success: true, count: stays.length, stays });
+    const hasCheckin = typeof checkin === 'string' && checkin.trim() !== '';
+    const hasCheckout = typeof checkout === 'string' && checkout.trim() !== '';
+    if (hasCheckin !== hasCheckout) {
+      return res.status(400).json({ success: false, message: 'Vui lòng chọn cả ngày nhận phòng và ngày trả phòng.' });
+    }
+    let range = null;
+    if (hasCheckin && hasCheckout) {
+      const ci = checkin.trim();
+      const co = checkout.trim();
+      const ciTime = typeof checkinTime === 'string' && checkinTime.trim() ? checkinTime.trim() : '14:00';
+      const coTime = typeof checkoutTime === 'string' && checkoutTime.trim() ? checkoutTime.trim() : '11:00';
+      if (!validDate(ci) || !validDate(co) || co <= ci || !validTime(ciTime) || !validTime(coTime)) {
+        return res.status(400).json({ success: false, message: 'Ngày hoặc giờ tìm kiếm không hợp lệ.' });
+      }
+      if (ci < todayVietnamKey()) {
+        return res.status(400).json({ success: false, message: 'Ngày nhận phòng không thể ở quá khứ.' });
+      }
+      range = { checkin: ci, checkout: co, checkinTime: ciTime, checkoutTime: coTime, nights: stayNights(ci, co) };
+    }
+
+    const minGuests = guests !== undefined && String(guests).trim() !== '' ? parseGuestCount(String(guests)) : 0;
+    if (guests !== undefined && String(guests).trim() !== '' && (!minGuests || minGuests < 1 || minGuests > 20)) {
+      return res.status(400).json({ success: false, message: 'Số lượng khách tìm kiếm không hợp lệ (1–20).' });
+    }
+
+    let stays = await Stay.find(filter).sort({ rating: -1, createdAt: -1 });
+
+    if (minGuests > 0) {
+      stays = stays.filter((stay) => resolveMaxGuests(stay) >= minGuests);
+    }
+
+    if (range) {
+      const allOrders = await Order.find({});
+      stays = stays.filter((stay) => {
+        if (findBlockedDateConflict(stay, range.checkin, range.nights)) return false;
+        return !hasCleaningBufferConflict({
+          stay,
+          orders: allOrders,
+          checkin: range.checkin,
+          checkout: range.checkout,
+          checkinTime: range.checkinTime,
+          checkoutTime: range.checkoutTime,
+        });
+      });
+    }
+
+    res.json({
+      success: true,
+      count: stays.length,
+      stays: stays.map((stay) => sanitizeStayForViewer(stay, req.user)),
+    });
   } catch (error) {
     next(error);
   }
@@ -169,7 +232,7 @@ router.get('/:id', optionalAuth, async (req, res, next) => {
     if (!stay || (stay.status !== 'active' && !canManageStay(req.user, stay))) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy chỗ nghỉ.' });
     }
-    res.json({ success: true, stay });
+    res.json({ success: true, stay: sanitizeStayForViewer(stay, req.user) });
   } catch (error) {
     next(error);
   }
@@ -198,9 +261,21 @@ router.post('/', requireAuth, requireRole('owner', 'admin'), async (req, res, ne
       return res.status(400).json({ success: false, message: imageError });
     }
 
-    const assignedOwnerEmail = req.user.role === 'admin' && typeof ownerEmail === 'string' && isValidSingleEmail(ownerEmail)
-      ? ownerEmail.trim().toLowerCase()
-      : req.user.email;
+    let assignedOwnerEmail = req.user.email;
+    if (req.user.role === 'admin' && typeof ownerEmail === 'string' && ownerEmail.trim()) {
+      const candidateEmail = ownerEmail.trim().toLowerCase();
+      if (!isValidSingleEmail(candidateEmail)) {
+        return res.status(400).json({ success: false, message: 'Email chủ nhà không hợp lệ.' });
+      }
+      const ownerDoc = await User.findOne({ email: candidateEmail });
+      if (!ownerDoc || !['owner', 'admin'].includes(ownerDoc.role)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Email chủ nhà phải thuộc về tài khoản Chủ nhà hoặc Quản trị viên đã tồn tại.',
+        });
+      }
+      assignedOwnerEmail = candidateEmail;
+    }
 
     const stay = await Stay.create({
       name: name.trim().slice(0, 120),
@@ -283,6 +358,67 @@ router.put('/:id', requireAuth, requireRole('owner', 'admin'), async (req, res, 
       });
     }
 
+    if (updates.name !== undefined) {
+      if (typeof updates.name !== 'string' || !updates.name.trim()) {
+        return res.status(400).json({ success: false, message: 'Tên chỗ nghỉ không được để trống.' });
+      }
+      updates.name = updates.name.trim().slice(0, 120);
+    }
+
+    if (updates.place !== undefined) {
+      if (typeof updates.place !== 'string' || !updates.place.trim()) {
+        return res.status(400).json({ success: false, message: 'Địa điểm không được để trống.' });
+      }
+      updates.place = updates.place.trim().slice(0, 120);
+    }
+
+    if (updates.type !== undefined) {
+      if (typeof updates.type !== 'string' || !updates.type.trim()) {
+        return res.status(400).json({ success: false, message: 'Loại chỗ nghỉ không hợp lệ.' });
+      }
+      updates.type = updates.type.trim().slice(0, 60);
+    }
+
+    if (updates.detail !== undefined) {
+      if (typeof updates.detail !== 'string') {
+        return res.status(400).json({ success: false, message: 'Mô tả chi tiết không hợp lệ.' });
+      }
+      updates.detail = updates.detail.trim().slice(0, 200);
+    }
+
+    if (updates.badge !== undefined) {
+      updates.badge = typeof updates.badge === 'string' ? updates.badge.trim().slice(0, 40) : '';
+    }
+
+    if (updates.features !== undefined) {
+      updates.features = typeof updates.features === 'string' ? updates.features.trim().slice(0, 300) : '';
+    }
+
+    if (updates.amenities !== undefined) {
+      if (!Array.isArray(updates.amenities)) {
+        return res.status(400).json({ success: false, message: 'Danh sách tiện nghi không hợp lệ.' });
+      }
+      updates.amenities = updates.amenities.filter((a) => typeof a === 'string').slice(0, 20);
+    }
+
+    if (updates.maxGuests !== undefined) {
+      const mg = Number(updates.maxGuests);
+      if (!Number.isInteger(mg) || mg < 1 || mg > 20) {
+        return res.status(400).json({ success: false, message: 'Số khách tối đa phải là số nguyên từ 1 đến 20.' });
+      }
+      updates.maxGuests = mg;
+    }
+
+    for (const [bedField, minVal] of [['beds', 1], ['singleBeds', 0], ['doubleBeds', 0]]) {
+      if (updates[bedField] !== undefined) {
+        const count = Number(updates[bedField]);
+        if (!Number.isInteger(count) || count < minVal || count > 40) {
+          return res.status(400).json({ success: false, message: `Số lượng giường (${bedField}) không hợp lệ.` });
+        }
+        updates[bedField] = count;
+      }
+    }
+
     if (updates.price !== undefined) {
       const numericPrice = Number(updates.price);
       if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
@@ -295,10 +431,40 @@ router.put('/:id', requireAuth, requireRole('owner', 'admin'), async (req, res, 
       return res.status(400).json({ success: false, message: 'Trạng thái chỗ nghỉ không hợp lệ.' });
     }
 
-    if (updates.blockedDates !== undefined
-      && (!Array.isArray(updates.blockedDates)
-        || updates.blockedDates.some((date) => typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)))) {
-      return res.status(400).json({ success: false, message: 'Danh sách ngày khóa không hợp lệ.' });
+    if (updates.blockedDates !== undefined) {
+      if (!Array.isArray(updates.blockedDates) || updates.blockedDates.some((date) => !validDate(date))) {
+        return res.status(400).json({ success: false, message: 'Danh sách ngày khóa chứa ngày không hợp lệ.' });
+      }
+      const normalizedBlocked = [...new Set(updates.blockedDates)].sort();
+      const prevBlocked = new Set(Array.isArray(existing.blockedDates) ? existing.blockedDates : []);
+      const newlyBlocked = normalizedBlocked.filter((date) => !prevBlocked.has(date));
+      if (newlyBlocked.length > 0) {
+        const allOrders = await Order.find({});
+        const activeStayOrders = allOrders.filter((order) =>
+          orderBelongsToStay(order, existing) && !['cancelled', 'Đã hủy'].includes(order.status));
+        const conflictedDate = newlyBlocked.find((date) =>
+          activeStayOrders.some((order) => {
+            const ci = order.checkin || order.arrival || '';
+            const co = order.checkout || order.departure || '';
+            return ci && co && date >= ci && date < co;
+          }));
+        if (conflictedDate) {
+          logSecurityEvent({
+            event: 'STAY_BLOCK_DATE_CONFLICT',
+            severity: 'WARN',
+            category: 'STAY',
+            outcome: 'BLOCKED',
+            req,
+            target: { type: 'stay', id: String(existing._id), name: existing.name },
+            detail: { date: conflictedDate },
+          });
+          return res.status(409).json({
+            success: false,
+            message: `Không thể khóa ngày ${conflictedDate} vì đang có đơn đặt phòng.`,
+          });
+        }
+      }
+      updates.blockedDates = normalizedBlocked;
     }
 
     const imageError = validateStayImages(updates.images, updates.image);
@@ -351,6 +517,27 @@ router.delete('/:id', requireAuth, requireRole('owner', 'admin'), async (req, re
         detail: { action: 'DELETE', stayOwner: existing.ownerEmail },
       });
       return res.status(403).json({ success: false, message: 'Bạn không có quyền xóa chỗ nghỉ này.' });
+    }
+
+    // Chặn xóa cứng chỗ nghỉ đang có đơn chờ xác nhận hoặc đã xác nhận
+    const allOrders = await Order.find({});
+    const activeOrdersCount = allOrders.filter((order) =>
+      orderBelongsToStay(order, existing)
+      && ['pending', 'confirmed', 'Chờ xác nhận', 'Đã xác nhận'].includes(order.status)).length;
+    if (activeOrdersCount > 0) {
+      logSecurityEvent({
+        event: 'STAY_DELETE_BLOCKED_ACTIVE_ORDERS',
+        severity: 'WARN',
+        category: 'STAY',
+        outcome: 'BLOCKED',
+        req,
+        target: { type: 'stay', id: String(existing._id), name: existing.name },
+        detail: { activeOrdersCount },
+      });
+      return res.status(409).json({
+        success: false,
+        message: `Không thể xóa chỗ nghỉ đang có ${activeOrdersCount} đơn đặt phòng chờ xác nhận hoặc đã xác nhận. Hãy ẩn chỗ nghỉ hoặc xử lý các đơn này trước.`,
+      });
     }
 
     await Stay.findByIdAndDelete(req.params.id);

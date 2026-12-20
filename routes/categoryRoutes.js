@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const Category = require('../models/Category');
+const Stay = require('../models/Stay');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { logSecurityEvent } = require('../services/auditLogger');
 
@@ -49,13 +50,32 @@ router.post('/', requireAuth, requireRole('admin'), async (req, res, next) => {
   }
 });
 
-// DELETE /api/categories/:id - Xóa danh mục (Chỉ Quản trị viên)
+// DELETE /api/categories/:id - Xóa danh mục (Chỉ Quản trị viên, chặn nếu còn chỗ nghỉ đang dùng)
 router.delete('/:id', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
-    const category = await Category.findByIdAndDelete(req.params.id);
+    const category = await Category.findById(req.params.id);
     if (!category) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy danh mục để xóa.' });
     }
+
+    const staysUsingCategory = await Stay.find({ type: category.name });
+    if (staysUsingCategory.length > 0) {
+      logSecurityEvent({
+        event: 'CATEGORY_DELETE_BLOCKED_IN_USE',
+        severity: 'WARN',
+        category: 'CATEGORY',
+        outcome: 'BLOCKED',
+        req,
+        target: { type: 'category', id: String(category._id), name: category.name },
+        detail: { staysCount: staysUsingCategory.length },
+      });
+      return res.status(409).json({
+        success: false,
+        message: `Không thể xóa danh mục "${category.name}" vì đang có ${staysUsingCategory.length} chỗ nghỉ sử dụng.`,
+      });
+    }
+
+    await Category.findByIdAndDelete(req.params.id);
 
     logSecurityEvent({
       event: 'CATEGORY_DELETED',

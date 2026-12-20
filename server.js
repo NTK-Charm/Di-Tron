@@ -20,8 +20,10 @@ app.disable('x-powered-by');
 const defaultOrigins = [
   'http://localhost:5173',
   'http://localhost:3000',
+  `http://localhost:${PORT}`,
   'http://127.0.0.1:5173',
   'http://127.0.0.1:3000',
+  `http://127.0.0.1:${PORT}`,
 ];
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')

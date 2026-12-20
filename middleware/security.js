@@ -5,7 +5,7 @@ const { logSecurityEvent } = require('../services/auditLogger');
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const SINGLE_EMAIL_REGEX = /^[^\s@,;\r\n<>()]+@[^\s@,;\r\n<>()]+\.[^\s@,;\r\n<>()]{2,}$/;
 const SAFE_DATA_IMAGE_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
-const SENSITIVE_READ_PATTERN = /^\/api\/(orders|auth\/users|auth\/me|admin\/audit-logs)/;
+const SENSITIVE_READ_PATTERN = /^\/api\/(orders|auth\/users|auth\/me)/;
 
 function escapeRegex(value) {
   return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

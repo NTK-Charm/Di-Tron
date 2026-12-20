@@ -30,6 +30,18 @@ async function withOrderReviewLock(orderId, task) {
   }
 }
 
+async function syncStayRating(stayId) {
+  const reviews = await Review.find({ stayId: String(stayId) });
+  if (!reviews.length) {
+    await Stay.findByIdAndUpdate(stayId, { rating: 0, reviewCount: 0 });
+    return { rating: 0, reviewCount: 0 };
+  }
+  const sum = reviews.reduce((total, item) => total + Number(item.rating || 0), 0);
+  const rating = Math.round((sum / reviews.length) * 100) / 100;
+  await Stay.findByIdAndUpdate(stayId, { rating, reviewCount: reviews.length });
+  return { rating, reviewCount: reviews.length };
+}
+
 function publicReview(review, user) {
   return {
     _id: String(review._id),
@@ -148,6 +160,8 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
         comment: trimmedComment,
       });
 
+      await syncStayRating(stay._id);
+
       logSecurityEvent({
         event: 'REVIEW_CREATED',
         severity: 'INFO',
@@ -202,6 +216,8 @@ router.put('/:id', requireAuth, async (req, res, next) => {
       updatedAt: new Date(),
     }, { new: true, runValidators: true });
 
+    await syncStayRating(updated.stayId);
+
     logSecurityEvent({
       event: 'REVIEW_UPDATED',
       severity: 'INFO',
@@ -239,6 +255,7 @@ router.delete('/:id', requireAuth, async (req, res, next) => {
     }
 
     await Review.findByIdAndDelete(req.params.id);
+    await syncStayRating(review.stayId);
 
     logSecurityEvent({
       event: 'REVIEW_DELETED',
