@@ -33,15 +33,15 @@ const getTransporter = () => {
   return { transporter: cachedTransporter, user };
 };
 
-const buildEmailContent = (order, eventType) => {
+const buildEmailContent = (order, eventType, defaults = {}) => {
   const code = order.orderCode || String(order._id || '');
   const guestName = order.guestName || 'Quý khách';
   const stayName = order.stayName || 'Chỗ nghỉ Đi Trốn';
   const place = order.staySnapshot?.place || '';
   const checkin = order.checkin || order.arrival || '';
   const checkout = order.checkout || order.departure || '';
-  const checkinTime = order.checkinTime || '14:00';
-  const checkoutTime = order.checkoutTime || '11:00';
+  const checkinTime = order.checkinTime || defaults.defaultCheckinTime || '14:00';
+  const checkoutTime = order.checkoutTime || defaults.defaultCheckoutTime || '11:00';
   const nights = Number(order.nights) || 1;
   const rooms = Number(order.rooms) || 1;
   const guests = order.guests || '2 khách';
@@ -156,7 +156,7 @@ const buildEmailContent = (order, eventType) => {
   };
 };
 
-const sendOrderStatusEmail = async (order, eventType) => {
+const sendOrderStatusEmail = async (order, eventType, defaults = {}) => {
   const target = { type: 'order', id: order?.orderCode || String(order?._id || '') };
   try {
     const mailConfig = getTransporter();
@@ -187,7 +187,7 @@ const sendOrderStatusEmail = async (order, eventType) => {
       return { sent: false, skipped: true };
     }
 
-    const content = buildEmailContent(order, eventType);
+    const content = buildEmailContent(order, eventType, defaults);
     if (!content) {
       return { sent: false, skipped: true };
     }

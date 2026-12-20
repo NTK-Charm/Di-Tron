@@ -7,6 +7,7 @@ const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth')
 const { escapeRegex, isSafeImageSource, isValidSingleEmail } = require('../middleware/security');
 const { logSecurityEvent } = require('../services/auditLogger');
 const {
+  INACTIVE_ORDER_STATUSES,
   todayVietnamKey,
   validDate,
   validTime,
@@ -17,6 +18,8 @@ const {
   findBlockedDateConflict,
   hasCleaningBufferConflict,
 } = require('../services/bookingUtils');
+const { getSystemConfig } = require('../services/configService');
+const { expireStalePendingOrders } = require('../services/orderExpiry');
 
 const ALLOWED_STAY_UPDATE_FIELDS = [
   'name',
@@ -144,12 +147,13 @@ router.get('/', optionalAuth, async (req, res, next) => {
     if (hasCheckin !== hasCheckout) {
       return res.status(400).json({ success: false, message: 'Vui lòng chọn cả ngày nhận phòng và ngày trả phòng.' });
     }
+    const config = await getSystemConfig();
     let range = null;
     if (hasCheckin && hasCheckout) {
       const ci = checkin.trim();
       const co = checkout.trim();
-      const ciTime = typeof checkinTime === 'string' && checkinTime.trim() ? checkinTime.trim() : '14:00';
-      const coTime = typeof checkoutTime === 'string' && checkoutTime.trim() ? checkoutTime.trim() : '11:00';
+      const ciTime = typeof checkinTime === 'string' && checkinTime.trim() ? checkinTime.trim() : config.defaultCheckinTime;
+      const coTime = typeof checkoutTime === 'string' && checkoutTime.trim() ? checkoutTime.trim() : config.defaultCheckoutTime;
       if (!validDate(ci) || !validDate(co) || co <= ci || !validTime(ciTime) || !validTime(coTime)) {
         return res.status(400).json({ success: false, message: 'Ngày hoặc giờ tìm kiếm không hợp lệ.' });
       }
@@ -171,6 +175,7 @@ router.get('/', optionalAuth, async (req, res, next) => {
     }
 
     if (range) {
+      await expireStalePendingOrders();
       const allOrders = await Order.find({});
       stays = stays.filter((stay) => {
         if (findBlockedDateConflict(stay, range.checkin, range.nights)) return false;
@@ -181,6 +186,9 @@ router.get('/', optionalAuth, async (req, res, next) => {
           checkout: range.checkout,
           checkinTime: range.checkinTime,
           checkoutTime: range.checkoutTime,
+          cleaningBufferMinutes: config.cleaningBufferMinutes,
+          defaultCheckinTime: config.defaultCheckinTime,
+          defaultCheckoutTime: config.defaultCheckoutTime,
         });
       });
     }
@@ -203,14 +211,16 @@ router.get('/:id/availability', optionalAuth, async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Không tìm thấy chỗ nghỉ.' });
     }
 
+    await expireStalePendingOrders();
+    const config = await getSystemConfig();
     const allOrders = await Order.find({});
     const bookedSlots = allOrders
-      .filter((order) => orderBelongsToStay(order, stay) && !['cancelled', 'Đã hủy'].includes(order.status))
+      .filter((order) => orderBelongsToStay(order, stay) && !INACTIVE_ORDER_STATUSES.includes(order.status))
       .map((order) => ({
         checkin: order.checkin || order.arrival,
         checkout: order.checkout || order.departure,
-        checkinTime: order.checkinTime || '14:00',
-        checkoutTime: order.checkoutTime || '11:00',
+        checkinTime: order.checkinTime || config.defaultCheckinTime,
+        checkoutTime: order.checkoutTime || config.defaultCheckoutTime,
       }))
       .filter((slot) => slot.checkin && slot.checkout);
 
@@ -439,9 +449,10 @@ router.put('/:id', requireAuth, requireRole('owner', 'admin'), async (req, res, 
       const prevBlocked = new Set(Array.isArray(existing.blockedDates) ? existing.blockedDates : []);
       const newlyBlocked = normalizedBlocked.filter((date) => !prevBlocked.has(date));
       if (newlyBlocked.length > 0) {
+        await expireStalePendingOrders();
         const allOrders = await Order.find({});
         const activeStayOrders = allOrders.filter((order) =>
-          orderBelongsToStay(order, existing) && !['cancelled', 'Đã hủy'].includes(order.status));
+          orderBelongsToStay(order, existing) && !INACTIVE_ORDER_STATUSES.includes(order.status));
         const conflictedDate = newlyBlocked.find((date) =>
           activeStayOrders.some((order) => {
             const ci = order.checkin || order.arrival || '';
@@ -520,6 +531,7 @@ router.delete('/:id', requireAuth, requireRole('owner', 'admin'), async (req, re
     }
 
     // Chặn xóa cứng chỗ nghỉ đang có đơn chờ xác nhận hoặc đã xác nhận
+    await expireStalePendingOrders();
     const allOrders = await Order.find({});
     const activeOrdersCount = allOrders.filter((order) =>
       orderBelongsToStay(order, existing)

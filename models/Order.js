@@ -79,6 +79,16 @@ const orderSchema = new mongoose.Schema({
     type: String,
     default: '2 khách',
   },
+  roomSubtotal: {
+    type: Number,
+    default: 0,
+    min: 0,
+  },
+  serviceFee: {
+    type: Number,
+    default: 0,
+    min: 0,
+  },
   total: {
     type: Number,
     required: [true, 'Tổng tiền là bắt buộc'],
@@ -95,6 +105,22 @@ const orderSchema = new mongoose.Schema({
     default: 0,
     min: 0,
   },
+  commissionRate: {
+    type: Number,
+    default: 0,
+    min: 0,
+    max: 1,
+  },
+  commissionAmount: {
+    type: Number,
+    default: 0,
+    min: 0,
+  },
+  hostNetAmount: {
+    type: Number,
+    default: 0,
+    min: 0,
+  },
   paymentMethod: {
     type: String,
     default: 'sandbox',
@@ -106,8 +132,14 @@ const orderSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['confirmed', 'pending', 'cancelled', 'completed'],
+    enum: ['confirmed', 'pending', 'cancelled', 'completed', 'expired'],
     default: 'pending',
+  },
+  expiresAt: {
+    type: Date,
+  },
+  expiredAt: {
+    type: Date,
   },
   cancelledAt: {
     type: Date,

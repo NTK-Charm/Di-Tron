@@ -194,6 +194,62 @@ function initDefaultData() {
   if (!fs.existsSync(ordersPath)) {
     writeJSON('orders.json', []);
   }
+
+  const systemConfigsPath = path.join(DATA_DIR, 'systemConfigs.json');
+  if (!fs.existsSync(systemConfigsPath)) {
+    writeJSON('systemConfigs.json', [
+      {
+        _id: 'config_default',
+        key: 'default',
+        serviceFeePerNight: 50000,
+        platformCommissionRate: 0.1,
+        defaultCheckinTime: '14:00',
+        defaultCheckoutTime: '11:00',
+        cleaningBufferMinutes: 120,
+        pendingHoldMinutes: 30,
+        codHoldHours: 24,
+        amenitiesCatalog: [
+          { code: 'wifi', label: 'Wifi tốc độ cao', icon: '📶' },
+          { code: 'kitchen', label: 'Bếp nấu ăn', icon: '🍳' },
+          { code: 'pool', label: 'Hồ bơi', icon: '🏊' },
+          { code: 'parking', label: 'Chỗ đậu xe', icon: '🅿️' },
+          { code: 'bbq', label: 'Tiệc nướng BBQ', icon: '🔥' },
+        ],
+        updatedBy: 'system',
+        updatedAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  }
+
+  const vouchersPath = path.join(DATA_DIR, 'vouchers.json');
+  if (!fs.existsSync(vouchersPath)) {
+    writeJSON('vouchers.json', [
+      {
+        _id: 'voucher_chill10',
+        code: 'CHILL10',
+        title: 'Giảm 10% giá phòng',
+        description: 'Giảm tối đa 500.000đ trên tiền phòng, không áp dụng cho phí dịch vụ.',
+        discountType: 'percent',
+        discountValue: 10,
+        maxDiscountAmount: 500000,
+        minOrderValue: 0,
+        applicableTypes: [],
+        validFrom: '2026-01-01T00:00:00+07:00',
+        validTo: '2027-12-31T23:59:59+07:00',
+        usageLimitTotal: null,
+        usageLimitPerUser: 1,
+        isActive: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+  }
+
+  const voucherRedemptionsPath = path.join(DATA_DIR, 'voucherRedemptions.json');
+  if (!fs.existsSync(voucherRedemptionsPath)) {
+    writeJSON('voucherRedemptions.json', []);
+  }
 }
 
 // Khởi chạy dữ liệu mẫu
@@ -389,4 +445,7 @@ module.exports = {
   orders: createCollection('orders.json', false),
   categories: createCollection('categories.json', false),
   reviews: createCollection('reviews.json', false),
+  systemConfigs: createCollection('systemConfigs.json', false),
+  vouchers: createCollection('vouchers.json', false),
+  voucherRedemptions: createCollection('voucherRedemptions.json', false),
 };

@@ -629,6 +629,366 @@ async function main() {
     assert.ok(refundRes.data.order.refundedAt);
   });
 
+  // 17. Cấu hình sàn động (SystemConfig) & ảnh chụp hoa hồng bất biến
+  await runCase('17. SystemConfig động & bất biến hoa hồng (netRoomRevenue)', async () => {
+    const guestUpdate = await apiFetch('/api/admin/config', {
+      method: 'PUT',
+      token: guestToken,
+      body: { serviceFeePerNight: 1000 },
+    });
+    assert.strictEqual(guestUpdate.status, 403, `Guest sửa config phải 403, nhận ${guestUpdate.status}`);
+
+    const badCommission = await apiFetch('/api/admin/config', {
+      method: 'PUT',
+      token: adminToken,
+      body: { platformCommissionRate: 0.8 },
+    });
+    assert.strictEqual(badCommission.status, 400, `Hoa hồng > 50% phải 400, nhận ${badCommission.status}`);
+
+    // Đơn cũ ở mức mặc định (fee 50.000/đêm, hoa hồng 10% trên tiền phòng sau giảm giá)
+    const oldOrderRes = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Config Guest',
+        phone: '0912345678',
+        checkin: futureDate(80),
+        checkout: futureDate(82),
+        paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+      },
+    });
+    assert.strictEqual(oldOrderRes.status, 201, `Tạo đơn cũ thất bại: ${oldOrderRes.raw}`);
+    const oldOrder = oldOrderRes.data.order;
+    // stay_01: 2 * 1,250,000 = 2,500,000; fee = 100,000; hoa hồng 10% trên 2,500,000 = 250,000; chủ nhận 2,250,000
+    assert.strictEqual(oldOrder.roomSubtotal, 2500000);
+    assert.strictEqual(oldOrder.serviceFee, 100000);
+    assert.strictEqual(oldOrder.commissionRate, 0.1);
+    assert.strictEqual(oldOrder.commissionAmount, 250000);
+    assert.strictEqual(oldOrder.hostNetAmount, 2250000);
+
+    // Đổi cấu hình lên phí 80.000/đêm và hoa hồng 25%
+    const updateCfg = await apiFetch('/api/admin/config', {
+      method: 'PUT',
+      token: adminToken,
+      body: { serviceFeePerNight: 80000, platformCommissionRate: 0.25 },
+    });
+    assert.strictEqual(updateCfg.status, 200, `Cập nhật config thất bại: ${updateCfg.raw}`);
+
+    const newOrderRes = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Config Guest 2',
+        phone: '0912345678',
+        checkin: futureDate(85),
+        checkout: futureDate(87),
+        paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+      },
+    });
+    assert.strictEqual(newOrderRes.status, 201, `Tạo đơn mới thất bại: ${newOrderRes.raw}`);
+    const newOrder = newOrderRes.data.order;
+    assert.strictEqual(newOrder.serviceFee, 160000);
+    assert.strictEqual(newOrder.total, 2660000);
+    assert.strictEqual(newOrder.commissionRate, 0.25);
+    assert.strictEqual(newOrder.commissionAmount, 625000);
+    assert.strictEqual(newOrder.hostNetAmount, 1875000);
+
+    // Đơn cũ phải giữ nguyên ảnh chụp hoa hồng ban đầu
+    const listRes = await apiFetch('/api/orders', { token: adminToken });
+    const reloadedOld = listRes.data.orders.find((o) => o._id === oldOrder._id);
+    assert.strictEqual(reloadedOld.commissionRate, 0.1);
+    assert.strictEqual(reloadedOld.commissionAmount, 250000);
+    assert.strictEqual(reloadedOld.hostNetAmount, 2250000);
+
+    // Khôi phục config mặc định
+    const restoreCfg = await apiFetch('/api/admin/config', {
+      method: 'PUT',
+      token: adminToken,
+      body: { serviceFeePerNight: 50000, platformCommissionRate: 0.1 },
+    });
+    assert.strictEqual(restoreCfg.status, 200);
+  });
+
+  // 18. Hệ thống Voucher động CRUD & validate điều kiện
+  await runCase('18. Voucher động: chặn > 50%, validate điều kiện, sửa/bật/tắt & xóa', async () => {
+    const validFrom = new Date(Date.now() - 86400000).toISOString();
+    const validTo = new Date(Date.now() + 30 * 86400000).toISOString();
+
+    const over50 = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        code: 'HACK60',
+        title: 'Giảm 60%',
+        discountType: 'percent',
+        discountValue: 60,
+        validFrom,
+        validTo,
+      },
+    });
+    assert.strictEqual(over50.status, 400, `Mã > 50% phải bị chặn 400, nhận ${over50.status}`);
+
+    const createVilla = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        code: 'VILLA20',
+        title: 'Giảm 20% Villa',
+        discountType: 'percent',
+        discountValue: 20,
+        maxDiscountAmount: 600000,
+        minOrderValue: 3000000,
+        applicableTypes: ['Villa'],
+        validFrom,
+        validTo,
+        usageLimitTotal: 5,
+        usageLimitPerUser: 2,
+      },
+    });
+    assert.strictEqual(createVilla.status, 201, `Tạo VILLA20 thất bại: ${createVilla.raw}`);
+    const villaVoucherId = createVilla.data.voucher._id;
+
+    // Sai loại hình (stay_01 là Homestay)
+    const wrongType = await apiFetch('/api/vouchers/validate', {
+      method: 'POST',
+      token: guestToken,
+      body: { code: 'VILLA20', items: [{ stayId: 'stay_01', nights: 3, rooms: 1 }] },
+    });
+    assert.strictEqual(wrongType.status, 400);
+
+    // Chưa đủ đơn tối thiểu (stay_02 1 đêm = 2.1M < 3M)
+    const underMin = await apiFetch('/api/vouchers/validate', {
+      method: 'POST',
+      token: guestToken,
+      body: { code: 'VILLA20', items: [{ stayId: 'stay_02', nights: 1, rooms: 1 }] },
+    });
+    assert.strictEqual(underMin.status, 400);
+
+    // Hợp lệ & bị chặn trần 600.000đ (stay_02 2 đêm = 4.2M * 20% = 840k -> trần 600k)
+    const validRes = await apiFetch('/api/vouchers/validate', {
+      method: 'POST',
+      token: guestToken,
+      body: { code: 'VILLA20', items: [{ stayId: 'stay_02', nights: 2, rooms: 1 }] },
+    });
+    assert.strictEqual(validRes.status, 200, `Validate VILLA20 thất bại: ${validRes.raw}`);
+    assert.strictEqual(validRes.data.discountAmount, 600000);
+
+    // Sửa, tắt, bật & xóa mã chưa dùng
+    const updRes = await apiFetch(`/api/admin/vouchers/${villaVoucherId}`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { title: 'Giảm 20% Villa VIP' },
+    });
+    assert.strictEqual(updRes.status, 200);
+
+    const toggleOff = await apiFetch(`/api/admin/vouchers/${villaVoucherId}/toggle`, {
+      method: 'PATCH',
+      token: adminToken,
+      body: { isActive: false },
+    });
+    assert.strictEqual(toggleOff.status, 200);
+    assert.strictEqual(toggleOff.data.voucher.isActive, false);
+
+    const inactiveCheck = await apiFetch('/api/vouchers/validate', {
+      method: 'POST',
+      token: guestToken,
+      body: { code: 'VILLA20', items: [{ stayId: 'stay_02', nights: 2, rooms: 1 }] },
+    });
+    assert.strictEqual(inactiveCheck.status, 400);
+
+    const delUnused = await apiFetch(`/api/admin/vouchers/${villaVoucherId}`, {
+      method: 'DELETE',
+      token: adminToken,
+    });
+    assert.strictEqual(delUnused.status, 200);
+  });
+
+  // 19. Voucher Race Condition (quota cuối) + chặn xóa cứng + hoàn lượt khi hủy
+  await runCase('19. Voucher Race Condition [201, 409], chặn xóa cứng & hoàn lượt khi hủy', async () => {
+    const validFrom = new Date(Date.now() - 86400000).toISOString();
+    const validTo = new Date(Date.now() + 30 * 86400000).toISOString();
+
+    const createRace = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        code: 'RACE1',
+        title: 'Suất cuối giảm 100k',
+        discountType: 'fixed',
+        discountValue: 100000,
+        validFrom,
+        validTo,
+        usageLimitTotal: 1,
+        usageLimitPerUser: 1,
+      },
+    });
+    assert.strictEqual(createRace.status, 201);
+    const raceVoucherId = createRace.data.voucher._id;
+
+    const [r1, r2] = await Promise.all([
+      apiFetch('/api/orders', {
+        method: 'POST',
+        token: guestToken,
+        body: {
+          stayId: 'stay_01',
+          guestName: 'Race Guest',
+          phone: '0912345678',
+          checkin: futureDate(90),
+          checkout: futureDate(92),
+          voucherCode: 'RACE1',
+          paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+        },
+      }),
+      apiFetch('/api/orders', {
+        method: 'POST',
+        token: hackerToken,
+        body: {
+          stayId: 'stay_02',
+          guestName: 'Race Attacker',
+          phone: '0912345679',
+          checkin: futureDate(90),
+          checkout: futureDate(92),
+          voucherCode: 'RACE1',
+          paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+        },
+      }),
+    ]);
+    const raceStatuses = [r1.status, r2.status].sort((a, b) => a - b);
+    assert.deepStrictEqual(raceStatuses, [201, 409], `Kỳ vọng [201, 409], nhận ${JSON.stringify(raceStatuses)}`);
+
+    const winnerOrder = r1.status === 201 ? r1.data.order : r2.data.order;
+    const winnerToken = r1.status === 201 ? guestToken : hackerToken;
+
+    // Không được xóa cứng voucher đã có lượt dùng
+    const delUsed = await apiFetch(`/api/admin/vouchers/${raceVoucherId}`, {
+      method: 'DELETE',
+      token: adminToken,
+    });
+    assert.strictEqual(delUsed.status, 409, `Xóa voucher đã dùng phải 409, nhận ${delUsed.status}`);
+
+    // Hủy đơn thắng -> hoàn lượt voucher (released)
+    const cancelWinner = await apiFetch(`/api/orders/${winnerOrder._id}/status`, {
+      method: 'PUT',
+      token: winnerToken,
+      body: { status: 'cancelled' },
+    });
+    assert.strictEqual(cancelWinner.status, 200);
+    assert.strictEqual(cancelWinner.data.order.paymentStatus, 'not_required');
+
+    // Sau khi hoàn lượt, có thể dùng lại RACE1
+    const reuseRes = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_04',
+        guestName: 'Reuse Guest',
+        phone: '0912345678',
+        checkin: futureDate(95),
+        checkout: futureDate(97),
+        voucherCode: 'RACE1',
+        paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+      },
+    });
+    assert.strictEqual(reuseRes.status, 201, `Dùng lại RACE1 sau hoàn lượt thất bại: ${reuseRes.raw}`);
+  });
+
+  // 20. Tự động hết hạn giữ chỗ Hold TTL (2 mức: 30p chuyển khoản & <=24h COD)
+  await runCase('20. Hold TTL 2 mức: hết hạn đơn chuyển khoản, nhả phòng & hoàn lượt voucher', async () => {
+    const validFrom = new Date(Date.now() - 86400000).toISOString();
+    const validTo = new Date(Date.now() + 30 * 86400000).toISOString();
+
+    const createHoldVoucher = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        code: 'HOLD10',
+        title: 'Giảm 10% Hold TTL',
+        discountType: 'percent',
+        discountValue: 10,
+        validFrom,
+        validTo,
+        usageLimitTotal: 1,
+        usageLimitPerUser: 1,
+      },
+    });
+    assert.strictEqual(createHoldVoucher.status, 201);
+
+    const bankOrderRes = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_05',
+        guestName: 'Hold Bank',
+        phone: '0912345678',
+        checkin: futureDate(100),
+        checkout: futureDate(102),
+        voucherCode: 'HOLD10',
+        paymentMethod: 'Chuyển khoản ngân hàng',
+      },
+    });
+    assert.strictEqual(bankOrderRes.status, 201, `Tạo đơn chuyển khoản thất bại: ${bankOrderRes.raw}`);
+    const bankOrder = bankOrderRes.data.order;
+    assert.strictEqual(bankOrder.status, 'pending');
+    assert.strictEqual(bankOrder.paymentStatus, 'reported_pending_verification');
+    assert.ok(bankOrder.expiresAt, 'Đơn chuyển khoản phải có expiresAt');
+    const bankDeltaMin = (new Date(bankOrder.expiresAt).getTime() - Date.now()) / 60000;
+    assert.ok(bankDeltaMin > 20 && bankDeltaMin <= 31, `TTL chuyển khoản phải ~30p, thực tế ${bankDeltaMin}`);
+
+    const codOrderRes = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_06',
+        guestName: 'Hold COD',
+        phone: '0912345678',
+        checkin: futureDate(105),
+        checkout: futureDate(107),
+        paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+      },
+    });
+    assert.strictEqual(codOrderRes.status, 201);
+    assert.ok(codOrderRes.data.order.expiresAt, 'Đơn COD phải có expiresAt');
+    const codDeltaHours = (new Date(codOrderRes.data.order.expiresAt).getTime() - Date.now()) / 3600000;
+    assert.ok(codDeltaHours > 22 && codDeltaHours <= 24.1, `TTL COD phải <= 24h, thực tế ${codDeltaHours}`);
+
+    // Tua ngược expiresAt của đơn chuyển khoản về quá khứ trong DB tạm
+    const ordersPath = path.join(tempDataDir, 'orders.json');
+    const allOrders = JSON.parse(fs.readFileSync(ordersPath, 'utf8'));
+    const idx = allOrders.findIndex((o) => String(o._id) === String(bankOrder._id));
+    assert.ok(idx >= 0);
+    allOrders[idx].expiresAt = new Date(Date.now() - 5 * 60000).toISOString();
+    fs.writeFileSync(ordersPath, JSON.stringify(allOrders, null, 2), 'utf8');
+
+    // Gọi availability để kích hoạt lazy expiry
+    const availRes = await apiFetch('/api/stays/stay_05/availability');
+    assert.strictEqual(availRes.status, 200);
+    assert.strictEqual(availRes.data.bookedSlots.length, 0, 'Lịch phòng phải được nhả sau khi đơn expired');
+
+    const adminOrders = await apiFetch('/api/orders', { token: adminToken });
+    const expiredOrder = adminOrders.data.orders.find((o) => o._id === bankOrder._id);
+    assert.strictEqual(expiredOrder.status, 'expired');
+    assert.strictEqual(expiredOrder.paymentStatus, 'not_required');
+    assert.ok(expiredOrder.expiredAt);
+
+    // Chỗ nghỉ và voucher HOLD10 đều đặt lại được
+    const rebookRes = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_05',
+        guestName: 'Rebook Guest',
+        phone: '0912345678',
+        checkin: futureDate(100),
+        checkout: futureDate(102),
+        voucherCode: 'HOLD10',
+        paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+      },
+    });
+    assert.strictEqual(rebookRes.status, 201, `Đặt lại phòng & HOLD10 sau hết hạn thất bại: ${rebookRes.raw}`);
+  });
+
   // 15. Ứng cứu sự cố: Admin khóa tài khoản + User đăng xuất mọi thiết bị
   await runCase('15. Ứng cứu sự cố: Khóa tài khoản & Thu hồi phiên tức thì (kể cả /api/reviews)', async () => {
     const lockRes = await apiFetch(`/api/auth/users/${hackerUser._id}/lock`, {
@@ -760,6 +1120,42 @@ async function main() {
     for (const secret of secrets) {
       assert.ok(!rawLog.includes(secret), 'PHÁT HIỆN RÒ RỈ BÍ MẬT TRONG FILE AUDIT LOG!');
     }
+  });
+
+  // 21. Cách ly sanitizeInput ngoài /api & đầy đủ sự kiện Audit Log mới
+  await runCase('21. Cách ly /bb-mcp khỏi sanitizeInput & đủ sự kiện Audit Log mới', async () => {
+    const beforeLogs = await apiFetch('/api/admin/audit-logs?limit=500', { token: adminToken });
+    const beforeSanitizeCount = beforeLogs.data.logs.filter((e) => e.event === 'INPUT_SANITIZED_SUSPICIOUS_KEYS').length;
+
+    await apiFetch('/bb-mcp', {
+      method: 'POST',
+      body: {
+        params: {
+          _meta: { 'io.modelcontextprotocol/clientInfo': { name: 'test' } },
+          capabilities: { extensions: { 'com.google.antigravity/ui': {} } },
+        },
+      },
+    });
+
+    const afterLogs = await apiFetch('/api/admin/audit-logs?limit=500', { token: adminToken });
+    const afterSanitizeCount = afterLogs.data.logs.filter((e) => e.event === 'INPUT_SANITIZED_SUSPICIOUS_KEYS').length;
+    assert.strictEqual(afterSanitizeCount, beforeSanitizeCount, 'Request ngoài /api không được sinh cảnh báo INPUT_SANITIZED_SUSPICIOUS_KEYS');
+
+    const events = new Set(afterLogs.data.logs.map((entry) => entry.event));
+    const newExpectedEvents = [
+      'CONFIG_UPDATED',
+      'VOUCHER_CREATED',
+      'VOUCHER_UPDATED',
+      'VOUCHER_TOGGLED',
+      'VOUCHER_DELETED',
+      'VOUCHER_DELETE_BLOCKED_USED',
+      'VOUCHER_APPLIED',
+      'VOUCHER_RELEASED',
+      'VOUCHER_REJECTED',
+      'ORDER_HOLD_EXPIRED',
+    ];
+    const missingNew = newExpectedEvents.filter((ev) => !events.has(ev));
+    assert.strictEqual(missingNew.length, 0, `Thiếu sự kiện Audit Log mới: ${missingNew.join(', ')}`);
   });
 
   const failed = results.filter((r) => !r.ok);

@@ -1417,6 +1417,10 @@ input[readonly] {
 }
 .voucher-code span { color: var(--muted); font-size: var(--text-sm); }
 .voucher-code code { color: var(--ink); font-size: 1.0625rem; font-weight: 700; letter-spacing: 0.04em; }
+.voucher-meta-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: var(--text-sm); display: grid; gap: 4px; }
+.voucher-meta-list strong { color: var(--ink); }
+.admin-config-form { padding: 18px; }
+.voucher-type-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
 
 /* Auth card */
 .account-card { max-width: 460px; display: grid; gap: 16px; }
