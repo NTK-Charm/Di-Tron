@@ -1,0 +1,5 @@
+{
+  "integration": "agy",
+  "script_type": "ps",
+  "source": "https://github.com/github/spec-kit"
+}
