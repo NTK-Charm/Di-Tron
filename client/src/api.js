@@ -91,6 +91,32 @@ export const api = {
     );
     return request(`/admin/audit-logs${query.size ? `?${query}` : ''}`, { cache: 'no-store' });
   },
+  getConfig: () => request('/config', { cache: 'no-store' }),
+  updateAdminConfig: updates => request('/admin/config', {
+    method: 'PUT',
+    body: JSON.stringify(updates),
+  }),
+  getVouchers: () => request('/vouchers', { cache: 'no-store' }),
+  validateVoucher: payload => request('/vouchers/validate', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  }),
+  getAdminVouchers: () => request('/admin/vouchers', { cache: 'no-store' }),
+  createAdminVoucher: voucher => request('/admin/vouchers', {
+    method: 'POST',
+    body: JSON.stringify(voucher),
+  }),
+  updateAdminVoucher: (id, voucher) => request(`/admin/vouchers/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(voucher),
+  }),
+  toggleAdminVoucher: (id, isActive) => request(`/admin/vouchers/${encodeURIComponent(id)}/toggle`, {
+    method: 'PATCH',
+    body: JSON.stringify({ isActive }),
+  }),
+  deleteAdminVoucher: id => request(`/admin/vouchers/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  }),
   exportAuditLogs: async () => {
     const headers = {};
     const token = localStorage.getItem('odauToken');

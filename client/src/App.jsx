@@ -37,12 +37,17 @@ const readCart = () => {
   }
 };
 const MAX_STAY_IMAGES = 5;
-const AVAILABLE_VOUCHERS = [{
-  code: 'CHILL10',
-  title: 'Giảm 10% giá phòng',
-  description: 'Nhập mã khi xác nhận đặt phòng. Không áp dụng cho phí dịch vụ.',
-  discountPercent: 10,
-}];
+const formatVoucherDiscount = voucher => (
+  voucher?.discountType === 'fixed'
+    ? money(voucher.discountValue)
+    : `${Number(voucher?.discountValue || 0)}%`
+);
+const toDateInputValue = value => {
+  if (!value) return '';
+  const d = new Date(value);
+  if (!Number.isFinite(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(d);
+};
 const BANK_CONFIG = {
   bin: import.meta.env.VITE_BANK_BIN || '970407',
   bankName: import.meta.env.VITE_BANK_NAME || 'Techcombank',
@@ -486,7 +491,7 @@ function Home() {
               </div>
               <div className="benefit-item">
                 <strong>Giá gốc minh bạch</strong>
-                <span>Tổng tiền, phí dịch vụ và ưu đãi CHILL10 được xác nhận trực tiếp từ máy chủ trước khi tạo đơn.</span>
+                <span>Tổng tiền, phí dịch vụ và mã ưu đãi được xác nhận trực tiếp từ máy chủ trước khi tạo đơn.</span>
               </div>
               <div className="benefit-item">
                 <strong>Đánh giá từ kỳ nghỉ thực tế</strong>
@@ -913,8 +918,9 @@ function BookingPage() {
   })));
   const [paymentMethod, setPaymentMethod] = useState('Chuyển khoản ngân hàng');
   const [coupon, setCoupon] = useState('');
-  const [couponApplied, setCouponApplied] = useState(false);
-  const [couponMessage, setCouponMessage] = useState('Dùng mã CHILL10 để giảm 10% giá phòng.');
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
+  const [couponChecking, setCouponChecking] = useState(false);
+  const [couponMessage, setCouponMessage] = useState('Nhập mã ưu đãi từ trang Voucher để hệ thống kiểm tra điều kiện.');
   const [invoiceRequested, setInvoiceRequested] = useState(false);
   const [error, setError] = useState('');
   const [dateMessage, setDateMessage] = useState('');
@@ -925,6 +931,7 @@ function BookingPage() {
   const [confirmation, setConfirmation] = useState(null);
   const [qrError, setQrError] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const configState = useLoad(async () => (await api.getConfig()).config, []);
   const stayAvailabilityState = useLoad(async () => Promise.all(items.map(async item => {
     if (!item.stayId) return { stayId: '', blockedDates: undefined, bookedSlots: [], stay: null };
     const [availabilityRes, stayRes] = await Promise.all([
@@ -960,13 +967,14 @@ function BookingPage() {
   const isAdminViewer = user?.role === 'admin';
   const hasSelfBooking = stayRows.some(({ item }) =>
     user && item.ownerEmail && user.email?.toLowerCase() === item.ownerEmail.toLowerCase() && !isAdminViewer);
+  const serviceFeePerNight = configState.data ? Number(configState.data.serviceFeePerNight || 0) : 0;
+  const cleaningBufferMinutes = Number(configState.data?.cleaningBufferMinutes ?? 120);
+  const pendingHoldMinutes = Number(configState.data?.pendingHoldMinutes ?? 30);
+  const codHoldHours = Number(configState.data?.codHoldHours ?? 24);
   const subtotal = stayRows.reduce((total, row) => total + row.subtotal, 0);
-  const serviceFee = stayRows.reduce((total, row) => total + row.nights * 50000, 0);
-  const activeVoucher = AVAILABLE_VOUCHERS.find(voucher => voucher.code === coupon.trim().toUpperCase());
-  const discount = couponApplied && activeVoucher
-    ? Math.round(subtotal * activeVoucher.discountPercent / 100)
-    : 0;
-  const total = subtotal + serviceFee - discount;
+  const serviceFee = stayRows.reduce((total, row) => total + row.nights * serviceFeePerNight, 0);
+  const discount = appliedVoucher ? Number(appliedVoucher.discountAmount || 0) : 0;
+  const total = Math.max(0, subtotal + serviceFee - discount);
   const bookingOrderId = `OD${Date.now().toString().slice(-7)}`;
   const qrUrl = `https://img.vietqr.io/image/${BANK_CONFIG.bin}-${BANK_CONFIG.accountNumber}-compact2.png?${new URLSearchParams({
     amount: String(total),
@@ -991,6 +999,7 @@ function BookingPage() {
   function updateSchedule(index, updates) {
     setSchedules(current => current.map((schedule, scheduleIndex) =>
       scheduleIndex === index ? { ...schedule, ...updates } : schedule));
+    setAppliedVoucher(null);
     setDateMessage('');
   }
 
@@ -1100,11 +1109,11 @@ function BookingPage() {
         nights,
         rooms: Number(item.rooms || 1),
         guests: schedule.guests,
-        total: roomSubtotal + nights * 50000 - itemDiscount,
+        total: Math.max(0, roomSubtotal + nights * serviceFeePerNight - itemDiscount),
         paymentMethod,
         note: String(form.get('note') || '').trim(),
         ownerEmail: item.ownerEmail || '',
-        voucherCode: couponApplied ? activeVoucher?.code || '' : '',
+        voucherCode: appliedVoucher ? appliedVoucher.code : '',
         discountAmount: itemDiscount,
         invoiceRequested: form.get('invoiceRequested') === 'on',
         invoiceInfo: form.get('invoiceRequested') === 'on' ? {
@@ -1161,13 +1170,40 @@ function BookingPage() {
     createOrders(orderPayloads);
   }
 
-  function applyCoupon() {
-    if (AVAILABLE_VOUCHERS.some(voucher => voucher.code === coupon.trim().toUpperCase())) {
-      setCouponApplied(true);
-      setCouponMessage(`✓ Đã áp dụng mã ${coupon.trim().toUpperCase()}.`);
-    } else {
-      setCouponApplied(false);
-      setCouponMessage('Mã chưa đúng hoặc đã hết hạn. Hãy xem voucher hiện có.');
+  async function applyCoupon() {
+    const code = coupon.trim().toUpperCase();
+    if (!code) {
+      setAppliedVoucher(null);
+      setCouponMessage('Vui lòng nhập mã giảm giá.');
+      return;
+    }
+    const validItems = stayRows
+      .filter(row => row.item.stayId && row.nights >= 1)
+      .map(row => ({
+        stayId: row.item.stayId,
+        nights: row.nights,
+        rooms: Number(row.item.rooms || 1),
+      }));
+    if (!validItems.length) {
+      setAppliedVoucher(null);
+      setCouponMessage('Vui lòng chọn ngày nhận và trả phòng hợp lệ trước khi áp dụng mã.');
+      return;
+    }
+    setCouponChecking(true);
+    try {
+      const res = await api.validateVoucher({ code, items: validItems });
+      setAppliedVoucher({
+        code: res.voucher.code,
+        discountAmount: Number(res.discountAmount || 0),
+        title: res.voucher.title,
+      });
+      const multiNote = validItems.length > 1 ? ' (Lưu ý: với giỏ nhiều phòng, hạn mức lượt/tài khoản sẽ kiểm tra cho từng đơn khi tạo.)' : '';
+      setCouponMessage(`✓ ${res.message}${multiNote}`);
+    } catch (err) {
+      setAppliedVoucher(null);
+      setCouponMessage(err.message || 'Mã chưa đúng hoặc không đủ điều kiện áp dụng.');
+    } finally {
+      setCouponChecking(false);
     }
   }
 
@@ -1256,12 +1292,12 @@ function BookingPage() {
             <label className="payment-choice"><input type="radio" name="paymentMethod" value="Chuyển khoản ngân hàng" checked={paymentMethod === 'Chuyển khoản ngân hàng'} onChange={event => setPaymentMethod(event.target.value)} /> Chuyển khoản ngân hàng</label>
             <label className="payment-choice"><input type="radio" name="paymentMethod" value="Thanh toán khi nhận phòng (COD)" checked={paymentMethod === 'Thanh toán khi nhận phòng (COD)'} onChange={event => setPaymentMethod(event.target.value)} /> Thanh toán khi nhận phòng (COD)</label>
             <label className="payment-choice"><input type="radio" name="paymentMethod" value="Thanh toán sandbox" checked={paymentMethod === 'Thanh toán sandbox'} onChange={event => setPaymentMethod(event.target.value)} /> Thẻ thanh toán sandbox <span>· giao dịch giả lập</span></label>
-            <p className="muted small">Chuyển khoản và COD tạo đơn ở trạng thái Chờ xác nhận để chủ nhà duyệt. Thẻ sandbox mô phỏng thanh toán thành công ngay (Đã xác nhận).</p>
+            <p className="muted small">Chuyển khoản giữ chỗ tối đa {pendingHoldMinutes} phút; COD chờ chủ nhà duyệt tối đa {codHoldHours} giờ (không quá giờ nhận phòng). Thẻ sandbox xác nhận thanh toán ngay.</p>
           </section>
           <section className="legacy-booking-section">
             <h2>Mã ưu đãi</h2>
-            <div className="coupon-entry"><input aria-label="Mã giảm giá" maxLength="30" placeholder="Nhập mã CHILL10" value={coupon} onChange={event => setCoupon(event.target.value)} /><button type="button" className="btn btn-outline" onClick={applyCoupon}>Áp dụng</button></div>
-            <p className={`coupon-message ${couponApplied ? 'success-text' : ''}`} role="status">{couponMessage}</p>
+            <div className="coupon-entry"><input aria-label="Mã giảm giá" maxLength="24" placeholder="Nhập mã ưu đãi" value={coupon} onChange={event => { setCoupon(event.target.value); setAppliedVoucher(null); }} /><button type="button" className="btn btn-outline" disabled={couponChecking} onClick={applyCoupon}>{couponChecking ? 'Đang kiểm tra…' : 'Áp dụng'}</button></div>
+            <p className={`coupon-message ${appliedVoucher ? 'success-text' : ''}`} role="status">{couponMessage}</p>
           </section>
         </form>
         <aside className="booking-card checkout-summary">
@@ -1269,11 +1305,11 @@ function BookingPage() {
           <h2>{items.length === 1 ? items[0].name : `${items.length} chỗ nghỉ`}</h2>
           <p className="muted">{stayRows.map(({ schedule }) => schedule.checkin && schedule.checkout ? `${schedule.checkin} ${schedule.checkinTime} → ${schedule.checkout} ${schedule.checkoutTime}` : 'Chọn lịch lưu trú').join(' · ')}</p>
           {stayRows.map(({ item, nights, subtotal: roomSubtotal }, index) => <div className="summary-line" key={`${item.name}-${index}`}><span>{money(item.price)} × {nights} đêm</span><span>{money(roomSubtotal)}</span></div>)}
-          <div className="summary-line"><span>Phí dịch vụ</span><span>{money(serviceFee)}</span></div>
-          {couponApplied && <div className="summary-line discount-summary"><span>Mã {activeVoucher?.code}</span><span>−{money(discount)}</span></div>}
+          <div className="summary-line"><span>Phí dịch vụ ({configState.data ? `${money(serviceFeePerNight)}/đêm` : 'đang tải…'})</span><span>{configState.data ? money(serviceFee) : '—'}</span></div>
+          {appliedVoucher && <div className="summary-line discount-summary"><span>Mã {appliedVoucher.code}</span><span>−{money(discount)}</span></div>}
           <div className="summary-line total"><span>Tổng cộng</span><strong>{money(total)}</strong></div>
-          <button className="btn full-width" type="submit" form="bookingForm" disabled={isAdminViewer || hasSelfBooking || isSubmitting || ordersState.loading}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Xác nhận đặt phòng'}</button>
-          <p className="muted small">Bằng việc đặt chỗ, bạn đồng ý với chính sách lưu trú của chủ nhà.</p>
+          <button className="btn full-width" type="submit" form="bookingForm" disabled={isAdminViewer || hasSelfBooking || isSubmitting || ordersState.loading || configState.loading}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Xác nhận đặt phòng'}</button>
+          <p className="muted small">Bằng việc đặt chỗ, bạn đồng ý với chính sách lưu trú của chủ nhà (đệm dọn phòng {cleaningBufferMinutes} phút).</p>
         </aside>
       </div>
     </Page>
@@ -1375,6 +1411,11 @@ function AccountPage() {
     if (!Array.isArray(result.orders)) throw new Error('Không thể tải số liệu đơn đặt phòng.');
     return result.orders;
   }, [user?.email, user?.role]);
+  const vouchersCountState = useLoad(async () => {
+    if (user?.role !== 'guest') return null;
+    const result = await api.getVouchers();
+    return Array.isArray(result.vouchers) ? result.vouchers.length : 0;
+  }, [user?.role]);
 
   useEffect(() => {
     if (!user && mode === 'profile') setMode('login');
@@ -1556,7 +1597,7 @@ function AccountPage() {
             <h2>Tổng quan tài khoản</h2>
             <div className="account-stats">
               <div className="account-stat"><span>Đơn đặt phòng</span><strong>{ordersCount}</strong></div>
-              <div className="account-stat"><span>Voucher</span><strong>{user.role === 'guest' ? AVAILABLE_VOUCHERS.length : '—'}</strong></div>
+              <div className="account-stat"><span>Voucher</span><strong>{user.role === 'guest' && vouchersCountState.data !== null ? vouchersCountState.data : '—'}</strong></div>
               <div className="account-stat"><span>Yêu thích</span><strong>{user.role === 'guest' && favoriteCount !== null ? favoriteCount : '—'}</strong></div>
             </div>
             {ordersState.error && <Notice error={ordersState.error} />}
@@ -1746,14 +1787,26 @@ function OrdersPage() {
 
 function VouchersPage() {
   const user = useCurrentUser();
+  const vouchersState = useLoad(async () => (await api.getVouchers()).vouchers || [], []);
+  const vouchers = vouchersState.data || [];
   return <Page title="Voucher hiện có">
-    <p className="section-lead">Các mã ưu đãi đang dùng được khi đặt phòng.</p>
-    {!user && <div className="notice">Đăng nhập để xem ưu đãi dành cho tài khoản của bạn. <Link to="/account">Đăng nhập</Link></div>}
+    <p className="section-lead">Các mã ưu đãi đang hoạt động và được kiểm tra trực tiếp trên máy chủ.</p>
+    {!user && <div className="notice">Đăng nhập để áp dụng ưu đãi khi đặt phòng. <Link to="/account">Đăng nhập</Link></div>}
+    {vouchersState.error && <Notice error={vouchersState.error} />}
+    {vouchersState.loading && <p className="muted">Đang tải danh sách voucher…</p>}
+    {!vouchersState.loading && !vouchers.length && <div className="empty-state">Hiện chưa có mã ưu đãi nào đang mở.</div>}
     <div className="voucher-grid">
-      {AVAILABLE_VOUCHERS.map(voucher => <article className="voucher-card" key={voucher.code}>
-        <div className="voucher-card-heading"><span>ƯU ĐÃI ĐẶT PHÒNG</span><strong>{voucher.discountPercent}%</strong></div>
+      {vouchers.map(voucher => <article className="voucher-card" key={voucher._id || voucher.code}>
+        <div className="voucher-card-heading"><span>ƯU ĐÃI ĐẶT PHÒNG</span><strong>{formatVoucherDiscount(voucher)}</strong></div>
         <h2>{voucher.title}</h2>
-        <p>{voucher.description}</p>
+        <p>{voucher.description || 'Áp dụng trực tiếp trên tiền phòng, không tính cho phí dịch vụ.'}</p>
+        <ul className="voucher-meta-list">
+          {voucher.maxDiscountAmount > 0 && <li>Giảm tối đa: <strong>{money(voucher.maxDiscountAmount)}</strong></li>}
+          {voucher.minOrderValue > 0 && <li>Đơn tối thiểu: <strong>{money(voucher.minOrderValue)}</strong></li>}
+          <li>Loại hình: <strong>{voucher.applicableTypes?.length ? voucher.applicableTypes.join(', ') : 'Tất cả'}</strong></li>
+          <li>Hiệu lực: <strong>{toDateInputValue(voucher.validFrom)} → {toDateInputValue(voucher.validTo)}</strong></li>
+          <li>Lượt/tài khoản: <strong>{voucher.usageLimitPerUser}</strong>{voucher.remainingTotal !== null && <> · Còn lại: <strong>{voucher.remainingTotal}</strong></>}</li>
+        </ul>
         <div className="voucher-code"><span>Mã voucher</span><code>{voucher.code}</code></div>
         <Link className="btn full-width" to="/search">Tìm chỗ nghỉ để sử dụng</Link>
       </article>)}
@@ -2152,6 +2205,25 @@ function OwnerPage() {
   </Page>;
 }
 
+function emptyVoucherForm() {
+  const today = localDateKey(new Date());
+  const nextMonth = localDateKey(new Date(Date.now() + 30 * 86400000));
+  return {
+    code: '',
+    title: '',
+    description: '',
+    discountType: 'percent',
+    discountValue: '10',
+    maxDiscountAmount: '',
+    minOrderValue: '0',
+    applicableTypes: [],
+    validFrom: today,
+    validTo: nextMonth,
+    usageLimitTotal: '',
+    usageLimitPerUser: '1',
+  };
+}
+
 function AdminPage() {
   const user = useCurrentUser();
   const isAdmin = user?.role === 'admin';
@@ -2160,6 +2232,11 @@ function AdminPage() {
   const [logSeverity, setLogSeverity] = useState('ALL');
   const [logQuery, setLogQuery] = useState('');
   const [debouncedLogQuery, setDebouncedLogQuery] = useState('');
+  const [configForm, setConfigForm] = useState(null);
+  const [configSaving, setConfigSaving] = useState(false);
+  const [voucherForm, setVoucherForm] = useState(emptyVoucherForm);
+  const [editingVoucherId, setEditingVoucherId] = useState('');
+  const [voucherSaving, setVoucherSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   useEffect(() => {
@@ -2170,12 +2247,132 @@ function AdminPage() {
   const categories = useLoad(async () => isAdmin ? (await api.getCategories()).categories : [], [isAdmin, refresh]);
   const users = useLoad(async () => isAdmin ? (await api.getUsers()).users : [], [isAdmin, refresh]);
   const orders = useLoad(async () => isAdmin ? (await api.getOrders()).orders : [], [isAdmin, refresh]);
+  const configState = useLoad(async () => isAdmin ? (await api.getConfig()).config : null, [isAdmin, refresh]);
+  const adminVouchers = useLoad(async () => isAdmin ? (await api.getAdminVouchers()).vouchers : [], [isAdmin, refresh]);
   const auditLogs = useLoad(
     async () => isAdmin
       ? (await api.getAuditLogs({ severity: logSeverity, q: debouncedLogQuery, limit: 80 })).logs
       : [],
     [isAdmin, logSeverity, debouncedLogQuery, refresh, auditRefresh],
   );
+  useEffect(() => {
+    if (!configState.data) return;
+    setConfigForm({
+      serviceFeePerNight: String(configState.data.serviceFeePerNight ?? 50000),
+      platformCommissionPercent: String(Math.round(Number(configState.data.platformCommissionRate ?? 0.1) * 10000) / 100),
+      defaultCheckinTime: configState.data.defaultCheckinTime || '14:00',
+      defaultCheckoutTime: configState.data.defaultCheckoutTime || '11:00',
+      cleaningBufferMinutes: String(configState.data.cleaningBufferMinutes ?? 120),
+      pendingHoldMinutes: String(configState.data.pendingHoldMinutes ?? 30),
+      codHoldHours: String(configState.data.codHoldHours ?? 24),
+    });
+  }, [configState.data]);
+  async function saveConfig(event) {
+    event.preventDefault();
+    if (!configForm) return;
+    setError(''); setNotice(''); setConfigSaving(true);
+    try {
+      const res = await api.updateAdminConfig({
+        serviceFeePerNight: Number(configForm.serviceFeePerNight),
+        platformCommissionRate: Number(configForm.platformCommissionPercent) / 100,
+        defaultCheckinTime: configForm.defaultCheckinTime,
+        defaultCheckoutTime: configForm.defaultCheckoutTime,
+        cleaningBufferMinutes: Number(configForm.cleaningBufferMinutes),
+        pendingHoldMinutes: Number(configForm.pendingHoldMinutes),
+        codHoldHours: Number(configForm.codHoldHours),
+      });
+      setNotice(res.message);
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setConfigSaving(false);
+    }
+  }
+  function toggleVoucherApplicableType(typeName) {
+    setVoucherForm(current => {
+      const exists = current.applicableTypes.includes(typeName);
+      return {
+        ...current,
+        applicableTypes: exists
+          ? current.applicableTypes.filter(t => t !== typeName)
+          : [...current.applicableTypes, typeName],
+      };
+    });
+  }
+  function startEditVoucher(voucher) {
+    setEditingVoucherId(voucher._id);
+    setVoucherForm({
+      code: voucher.code,
+      title: voucher.title || '',
+      description: voucher.description || '',
+      discountType: voucher.discountType || 'percent',
+      discountValue: String(voucher.discountValue ?? ''),
+      maxDiscountAmount: voucher.maxDiscountAmount !== null && voucher.maxDiscountAmount !== undefined ? String(voucher.maxDiscountAmount) : '',
+      minOrderValue: String(voucher.minOrderValue ?? 0),
+      applicableTypes: Array.isArray(voucher.applicableTypes) ? voucher.applicableTypes : [],
+      validFrom: toDateInputValue(voucher.validFrom),
+      validTo: toDateInputValue(voucher.validTo),
+      usageLimitTotal: voucher.usageLimitTotal !== null && voucher.usageLimitTotal !== undefined ? String(voucher.usageLimitTotal) : '',
+      usageLimitPerUser: String(voucher.usageLimitPerUser ?? 1),
+    });
+  }
+  function resetVoucherForm() {
+    setEditingVoucherId('');
+    setVoucherForm(emptyVoucherForm());
+  }
+  async function saveVoucher(event) {
+    event.preventDefault();
+    setError(''); setNotice(''); setVoucherSaving(true);
+    try {
+      const payload = {
+        code: voucherForm.code.trim().toUpperCase(),
+        title: voucherForm.title.trim(),
+        description: voucherForm.description.trim(),
+        discountType: voucherForm.discountType,
+        discountValue: Number(voucherForm.discountValue),
+        maxDiscountAmount: voucherForm.maxDiscountAmount === '' ? null : Number(voucherForm.maxDiscountAmount),
+        minOrderValue: Number(voucherForm.minOrderValue || 0),
+        applicableTypes: voucherForm.applicableTypes,
+        validFrom: `${voucherForm.validFrom}T00:00:00+07:00`,
+        validTo: `${voucherForm.validTo}T23:59:59+07:00`,
+        usageLimitTotal: voucherForm.usageLimitTotal === '' ? null : Number(voucherForm.usageLimitTotal),
+        usageLimitPerUser: Number(voucherForm.usageLimitPerUser || 1),
+      };
+      const res = editingVoucherId
+        ? await api.updateAdminVoucher(editingVoucherId, payload)
+        : await api.createAdminVoucher(payload);
+      setNotice(res.message);
+      resetVoucherForm();
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setVoucherSaving(false);
+    }
+  }
+  async function toggleVoucher(voucher) {
+    setError(''); setNotice('');
+    try {
+      const res = await api.toggleAdminVoucher(voucher._id, !voucher.isActive);
+      setNotice(res.message);
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  async function removeVoucher(voucher) {
+    if (!window.confirm(`Xóa mã voucher ${voucher.code}?`)) return;
+    setError(''); setNotice('');
+    try {
+      const res = await api.deleteAdminVoucher(voucher._id);
+      setNotice(res.message);
+      if (editingVoucherId === voucher._id) resetVoucherForm();
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
   async function removeStay(id) {
     if (!window.confirm('Xóa chỗ nghỉ này?')) return;
     setError(''); setNotice('');
@@ -2260,6 +2457,69 @@ function AdminPage() {
     <section className="management-section"><h2>Chỗ nghỉ</h2><div className="admin-list">{(stays.data || []).map(stay => <div className="admin-row" key={stay._id}><span>{stay.name} · {stay.place} · {money(stay.price)}</span><button className="text-button danger-text" onClick={() => removeStay(stay._id)}>Xóa</button></div>)}</div></section>
     <section className="management-section"><h2>Danh mục</h2><form className="inline-form" onSubmit={addCategory}><input name="icon" placeholder="Biểu tượng" /><input name="name" required placeholder="Tên danh mục" /><button className="btn">Thêm</button></form>
       <div className="admin-list">{(categories.data || []).map(category => <div className="admin-row" key={category._id}><span>{category.icon} {category.name}</span><button className="text-button danger-text" onClick={() => removeCategory(category._id)}>Xóa</button></div>)}</div>
+    </section>
+    <section className="management-section">
+      <h2>Cấu hình sàn động (SystemConfig)</h2>
+      <p className="muted small">Đổi cấu hình chỉ áp dụng cho đơn đặt mới. Hoa hồng và phí của đơn cũ luôn giữ nguyên theo ảnh chụp bất biến.</p>
+      {configForm ? <form className="form-card admin-config-form" onSubmit={saveConfig}>
+        <div className="form-grid">
+          <label>Phí dịch vụ / đêm (đ)<input type="number" min="0" max="500000" step="1000" required value={configForm.serviceFeePerNight} onChange={e => setConfigForm(c => ({ ...c, serviceFeePerNight: e.target.value }))} /></label>
+          <label>Hoa hồng sàn (%)<input type="number" min="0" max="50" step="0.5" required value={configForm.platformCommissionPercent} onChange={e => setConfigForm(c => ({ ...c, platformCommissionPercent: e.target.value }))} /></label>
+          <label>Giờ nhận mặc định<input type="time" required value={configForm.defaultCheckinTime} onChange={e => setConfigForm(c => ({ ...c, defaultCheckinTime: e.target.value }))} /></label>
+          <label>Giờ trả mặc định<input type="time" required value={configForm.defaultCheckoutTime} onChange={e => setConfigForm(c => ({ ...c, defaultCheckoutTime: e.target.value }))} /></label>
+          <label>Đệm dọn phòng (phút)<input type="number" min="0" max="720" required value={configForm.cleaningBufferMinutes} onChange={e => setConfigForm(c => ({ ...c, cleaningBufferMinutes: e.target.value }))} /></label>
+          <label>Giữ chỗ chuyển khoản (phút)<input type="number" min="5" max="1440" required value={configForm.pendingHoldMinutes} onChange={e => setConfigForm(c => ({ ...c, pendingHoldMinutes: e.target.value }))} /></label>
+          <label>Chờ duyệt COD (giờ)<input type="number" min="1" max="168" required value={configForm.codHoldHours} onChange={e => setConfigForm(c => ({ ...c, codHoldHours: e.target.value }))} /></label>
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <button className="btn" type="submit" disabled={configSaving}>{configSaving ? 'Đang lưu…' : 'Lưu cấu hình sàn'}</button>
+        </div>
+      </form> : <p className="muted">Đang tải cấu hình sàn…</p>}
+    </section>
+    <section className="management-section">
+      <h2>Quản lý Voucher ({adminVouchers.data?.length || 0})</h2>
+      <form className="form-card admin-config-form" style={{ marginBottom: 14 }} onSubmit={saveVoucher}>
+        <div className="form-grid">
+          <label>Mã voucher (4–24 ký tự)<input required maxLength="24" placeholder="VD: SUMMER15" value={voucherForm.code} onChange={e => setVoucherForm(v => ({ ...v, code: e.target.value.toUpperCase() }))} /></label>
+          <label>Tiêu đề<input required maxLength="120" placeholder="Giảm 15% đặt phòng" value={voucherForm.title} onChange={e => setVoucherForm(v => ({ ...v, title: e.target.value }))} /></label>
+          <label>Loại giảm<select value={voucherForm.discountType} onChange={e => setVoucherForm(v => ({ ...v, discountType: e.target.value }))}>
+            <option value="percent">Theo phần trăm (tối đa 50%)</option>
+            <option value="fixed">Số tiền cố định (đ)</option>
+          </select></label>
+          <label>Giá trị giảm<input type="number" min="1" max={voucherForm.discountType === 'percent' ? 50 : 100000000} required value={voucherForm.discountValue} onChange={e => setVoucherForm(v => ({ ...v, discountValue: e.target.value }))} /></label>
+          <label>Giảm tối đa (đ, trống = không trần)<input type="number" min="0" value={voucherForm.maxDiscountAmount} onChange={e => setVoucherForm(v => ({ ...v, maxDiscountAmount: e.target.value }))} /></label>
+          <label>Đơn tối thiểu (đ)<input type="number" min="0" value={voucherForm.minOrderValue} onChange={e => setVoucherForm(v => ({ ...v, minOrderValue: e.target.value }))} /></label>
+          <label>Hiệu lực từ<input type="date" required value={voucherForm.validFrom} onChange={e => setVoucherForm(v => ({ ...v, validFrom: e.target.value }))} /></label>
+          <label>Hiệu lực đến<input type="date" required value={voucherForm.validTo} onChange={e => setVoucherForm(v => ({ ...v, validTo: e.target.value }))} /></label>
+          <label>Tổng lượt (trống = không giới hạn)<input type="number" min="1" value={voucherForm.usageLimitTotal} onChange={e => setVoucherForm(v => ({ ...v, usageLimitTotal: e.target.value }))} /></label>
+          <label>Lượt / tài khoản<input type="number" min="1" max="100" required value={voucherForm.usageLimitPerUser} onChange={e => setVoucherForm(v => ({ ...v, usageLimitPerUser: e.target.value }))} /></label>
+          <label className="booking-form-full">Mô tả<input maxLength="300" placeholder="Điều kiện áp dụng hiển thị cho khách" value={voucherForm.description} onChange={e => setVoucherForm(v => ({ ...v, description: e.target.value }))} /></label>
+        </div>
+        {(categories.data || []).length > 0 && <div className="voucher-type-checks">
+          <span className="muted small">Áp dụng cho loại hình (bỏ trống = tất cả):</span>
+          {(categories.data || []).map(cat => <label key={cat._id} className="booking-checkbox">
+            <input type="checkbox" checked={voucherForm.applicableTypes.includes(cat.name)} onChange={() => toggleVoucherApplicableType(cat.name)} /> {cat.name}
+          </label>)}
+        </div>}
+        <div className="owner-row-actions" style={{ marginTop: 12 }}>
+          <button className="btn" type="submit" disabled={voucherSaving}>{voucherSaving ? 'Đang lưu…' : (editingVoucherId ? 'Cập nhật voucher' : 'Tạo voucher')}</button>
+          {editingVoucherId && <button className="btn btn-outline" type="button" onClick={resetVoucherForm}>Hủy sửa</button>}
+        </div>
+      </form>
+      <div className="admin-list">{(adminVouchers.data || []).map(voucher => <div className="admin-row" key={voucher._id}>
+        <span>
+          <strong>{voucher.code}</strong> · {formatVoucherDiscount(voucher)} · {voucher.title}
+          <span className={voucher.isActive ? 'user-active-badge' : 'user-locked-badge'}>{voucher.isActive ? 'Hoạt động' : 'Tạm ngưng'}</span>
+          <div><small className="muted">
+            Đã dùng: {voucher.usedCount} · Đang giữ: {voucher.reservedCount} / {voucher.usageLimitTotal ?? '∞'} · Trần: {voucher.maxDiscountAmount ? money(voucher.maxDiscountAmount) : 'Không'} · Đơn tối thiểu: {money(voucher.minOrderValue)} · Hạn: {toDateInputValue(voucher.validFrom)} → {toDateInputValue(voucher.validTo)}
+          </small></div>
+        </span>
+        <div className="owner-row-actions">
+          <button type="button" className="text-button" onClick={() => startEditVoucher(voucher)}>Sửa</button>
+          <button type="button" className="text-button" onClick={() => toggleVoucher(voucher)}>{voucher.isActive ? 'Tắt' : 'Bật'}</button>
+          <button type="button" className="text-button danger-text" onClick={() => removeVoucher(voucher)}>Xóa</button>
+        </div>
+      </div>)}</div>
     </section>
     <section className="management-section">
       <h2>Quản lý tài khoản &amp; Cô lập sự cố ({users.data?.length || 0})</h2>

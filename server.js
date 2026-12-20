@@ -9,6 +9,9 @@ const { connectDB, getDBStatus } = require('./config/db');
 const { getJwtSecret, requireAuth, requireRole } = require('./middleware/auth');
 const { attachRequestContext, sanitizeInput, apiLimiter, errorHandler } = require('./middleware/security');
 const { logSecurityEvent, queryAuditLogs, readRawAuditLog } = require('./services/auditLogger');
+const { expireStalePendingOrders } = require('./services/orderExpiry');
+const { configRouter, adminConfigRouter } = require('./routes/configRoutes');
+const { voucherRouter, adminVoucherRouter } = require('./routes/voucherRoutes');
 
 // Khởi tạo Express app
 const app = express();
@@ -56,9 +59,9 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// Gắn Request ID, ghi Activity Log tự động, lọc NoSQL/Prototype Pollution & Rate Limit
+// Gắn Request ID, ghi Activity Log tự động, lọc NoSQL/Prototype Pollution & Rate Limit (chỉ trong /api)
 app.use(attachRequestContext);
-app.use(sanitizeInput);
+app.use('/api', sanitizeInput);
 app.use('/api', apiLimiter);
 
 // API Routes (Tự động chạy trên MongoDB Atlas hoặc File Database)
@@ -67,6 +70,10 @@ app.use('/api/stays', require('./routes/stayRoutes'));
 app.use('/api/orders', require('./routes/orderRoutes'));
 app.use('/api/categories', require('./routes/categoryRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
+app.use('/api/config', configRouter);
+app.use('/api/admin/config', adminConfigRouter);
+app.use('/api/vouchers', voucherRouter);
+app.use('/api/admin/vouchers', adminVoucherRouter);
 
 // Nhật ký bảo mật & hoạt động (Chỉ Quản trị viên)
 app.get('/api/admin/audit-logs', requireAuth, requireRole('admin'), (req, res) => {
@@ -155,6 +162,13 @@ async function startServer() {
     console.log(`📊 Kiểm tra DB:     http://localhost:${PORT}/api/status`);
     console.log(`====================================================\n`);
   });
+
+  const expiryTimer = setInterval(() => {
+    expireStalePendingOrders().catch((err) => {
+      console.error('[OrderExpiry] Lỗi dọn đơn quá hạn:', err.message);
+    });
+  }, 60 * 1000);
+  expiryTimer.unref();
 
   return server;
 }

@@ -19,11 +19,16 @@ const {
   findBlockedDateConflict,
   hasCleaningBufferConflict,
 } = require('../services/bookingUtils');
-
-const SERVICE_FEE_PER_NIGHT = 50000;
-const SERVER_VOUCHERS = {
-  CHILL10: { discountPercent: 10 },
-};
+const { getSystemConfig } = require('../services/configService');
+const {
+  normalizeVoucherCode,
+  withVoucherLock,
+  validateVoucher,
+  reserveVoucherForOrder,
+  markVoucherUsed,
+  releaseVoucherForOrder,
+} = require('../services/voucherService');
+const { expireStalePendingOrders } = require('../services/orderExpiry');
 
 const PAYMENT_METHOD_RULES = {
   'Chuyển khoản ngân hàng': {
@@ -53,6 +58,7 @@ const VALID_STATUS_TRANSITIONS = {
   confirmed: ['completed', 'cancelled'],
   cancelled: [],
   completed: [],
+  expired: [],
 };
 
 // Khóa tuần tự theo từng chỗ nghỉ để chống Race Condition (Double Booking)
@@ -87,6 +93,7 @@ const generateOrderCode = () => {
 // GET /api/orders - Lấy danh sách đơn đặt phòng theo phạm vi quyền
 router.get('/', requireAuth, async (req, res, next) => {
   try {
+    await expireStalePendingOrders();
     const { guestEmail, ownerEmail } = req.query;
     const filter = {};
 
@@ -220,10 +227,11 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
       }
     }
 
+    const config = await getSystemConfig();
     const canonicalGuestEmail = req.user.email;
 
-    const arrivalTime = checkinTime || '14:00';
-    const departureTime = checkoutTime || '11:00';
+    const arrivalTime = checkinTime || config.defaultCheckinTime;
+    const departureTime = checkoutTime || config.defaultCheckoutTime;
 
     if (!validDate(checkin) || !validDate(checkout) || checkout <= checkin
       || !validTime(arrivalTime) || !validTime(departureTime)) {
@@ -327,30 +335,17 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
       });
     }
 
-    // Kiểm tra mã voucher phía server (chỉ chấp nhận CHILL10)
-    const normalizedVoucher = voucherCode ? String(voucherCode).trim().toUpperCase() : '';
-    let activeVoucher = null;
-    if (normalizedVoucher) {
-      activeVoucher = SERVER_VOUCHERS[normalizedVoucher] || null;
-      if (!activeVoucher) {
-        logSecurityEvent({
-          event: 'ORDER_INVALID_VOUCHER_BLOCKED',
-          severity: 'WARN',
-          category: 'ORDER',
-          outcome: 'BLOCKED',
-          req,
-          detail: { voucherCode: normalizedVoucher },
-        });
-        return res.status(400).json({ success: false, message: 'Mã giảm giá không hợp lệ hoặc đã hết hạn.' });
-      }
-    }
+    const normalizedVoucher = voucherCode ? normalizeVoucherCode(voucherCode) : '';
 
     const serverNights = stayNights(checkin, checkout);
     if (!serverNights) {
       return res.status(400).json({ success: false, message: 'Số đêm lưu trú không hợp lệ.' });
     }
 
-    const result = await withStayLock(String(bookedStay._id), async () => {
+    await expireStalePendingOrders();
+
+    const canonicalStayId = String(bookedStay._id);
+    const runBookingCriticalSection = async () => {
       // Kiểm tra ngày đã bị chủ nhà khóa
       const blockedHit = findBlockedDateConflict(bookedStay, checkin, serverNights);
       if (blockedHit) {
@@ -360,7 +355,7 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
           category: 'ORDER',
           outcome: 'BLOCKED',
           req,
-          target: { type: 'stay', id: String(bookedStay._id), name: bookedStay.name },
+          target: { type: 'stay', id: canonicalStayId, name: bookedStay.name },
           detail: { checkin, checkout, blockedDate: blockedHit },
         });
         return {
@@ -369,8 +364,7 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
         };
       }
 
-      // Kiểm tra trùng lịch & khoảng cách tối thiểu 2 tiếng dọn phòng
-      const canonicalStayId = String(bookedStay._id);
+      // Kiểm tra trùng lịch & khoảng đệm dọn phòng theo cấu hình sàn
       const existingOrders = await Order.find({});
       const conflict = hasCleaningBufferConflict({
         stay: bookedStay,
@@ -379,6 +373,9 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
         checkout,
         checkinTime: arrivalTime,
         checkoutTime: departureTime,
+        cleaningBufferMinutes: config.cleaningBufferMinutes,
+        defaultCheckinTime: config.defaultCheckinTime,
+        defaultCheckoutTime: config.defaultCheckoutTime,
       });
 
       if (conflict) {
@@ -395,7 +392,7 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
           status: 409,
           body: {
             success: false,
-            message: 'Lịch đặt phòng cần cách lịch khách trước/sau ít nhất 2 tiếng để dọn dẹp.',
+            message: `Lịch đặt phòng cần cách lịch khách trước/sau ít nhất ${config.cleaningBufferMinutes} phút để dọn dẹp.`,
           },
         };
       }
@@ -403,11 +400,51 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
       // Tính toàn bộ tiền phía server — không tin giá/giảm giá từ client
       const nightlyPrice = Number(bookedStay.price) || 0;
       const roomSubtotal = nightlyPrice * serverNights * serverRooms;
-      const serviceFee = serverNights * SERVICE_FEE_PER_NIGHT;
-      const serverDiscount = activeVoucher
-        ? Math.round((roomSubtotal * activeVoucher.discountPercent) / 100)
-        : 0;
+      const serviceFee = serverNights * config.serviceFeePerNight;
+
+      // Kiểm tra mã voucher động dưới khóa withVoucherLock (chống Race Condition vượt quota)
+      let voucherResult = null;
+      if (normalizedVoucher) {
+        voucherResult = await validateVoucher({
+          code: normalizedVoucher,
+          userId: req.user._id,
+          userEmail: canonicalGuestEmail,
+          roomSubtotal,
+          stayTypes: bookedStay.type ? [bookedStay.type] : [],
+        });
+        if (!voucherResult.valid) {
+          logSecurityEvent({
+            event: 'ORDER_INVALID_VOUCHER_BLOCKED',
+            severity: 'WARN',
+            category: 'ORDER',
+            outcome: 'BLOCKED',
+            req,
+            detail: { voucherCode: normalizedVoucher, reason: voucherResult.reason },
+          });
+          logSecurityEvent({
+            event: 'VOUCHER_REJECTED',
+            severity: 'WARN',
+            category: 'VOUCHER',
+            outcome: 'BLOCKED',
+            req,
+            target: { type: 'voucher', code: normalizedVoucher },
+            detail: { reason: voucherResult.reason, context: 'ORDER_CREATE' },
+          });
+          return {
+            status: voucherResult.httpStatus,
+            body: { success: false, message: voucherResult.message, reason: voucherResult.reason },
+          };
+        }
+      }
+
+      const serverDiscount = voucherResult ? voucherResult.discountAmount : 0;
       const serverTotal = Math.max(0, roomSubtotal + serviceFee - serverDiscount);
+
+      // Hoa hồng tính công bằng trên tiền phòng sau giảm giá (không đánh phí chồng lên phí dịch vụ)
+      const netRoomRevenue = Math.max(0, roomSubtotal - serverDiscount);
+      const commissionRate = config.platformCommissionRate;
+      const commissionAmount = Math.round(netRoomRevenue * commissionRate);
+      const hostNetAmount = Math.max(0, netRoomRevenue - commissionAmount);
 
       const clientTotalNum = clientTotal !== undefined ? Number(clientTotal) : null;
       const clientDiscountNum = clientDiscount !== undefined ? Number(clientDiscount) : null;
@@ -427,6 +464,20 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
             serverDiscount,
           },
         });
+      }
+
+      // Hold TTL 2 mức tối ưu cho cả hai bên
+      let expiresAt;
+      if (paymentRule.initialStatus === 'pending') {
+        if (paymentRule.label === 'Chuyển khoản ngân hàng') {
+          expiresAt = new Date(Date.now() + config.pendingHoldMinutes * 60000);
+        } else {
+          const checkinUtcMs = Date.parse(`${checkin}T${arrivalTime}:00+07:00`);
+          const codDeadlineMs = Date.now() + config.codHoldHours * 3600000;
+          expiresAt = new Date(Number.isFinite(checkinUtcMs) && checkinUtcMs > Date.now()
+            ? Math.min(codDeadlineMs, checkinUtcMs)
+            : codDeadlineMs);
+        }
       }
 
       const staySnapshot = {
@@ -457,12 +508,18 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
         nights: serverNights,
         rooms: serverRooms,
         guests: `${guestCount} khách`,
+        roomSubtotal,
+        serviceFee,
         total: serverTotal,
-        voucherCode: activeVoucher ? normalizedVoucher : '',
+        voucherCode: voucherResult ? normalizedVoucher : '',
         discountAmount: serverDiscount,
+        commissionRate,
+        commissionAmount,
+        hostNetAmount,
         paymentMethod: paymentRule.label,
         paymentStatus: paymentRule.initialPaymentStatus,
         status: paymentRule.initialStatus,
+        ...(expiresAt ? { expiresAt } : {}),
         note: typeof note === 'string' ? note.trim().slice(0, 300) : '',
         invoiceRequested: Boolean(invoiceRequested),
         invoiceInfo: invoiceRequested ? {
@@ -473,6 +530,31 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
         } : undefined,
         ownerEmail: canonicalOwner,
       });
+
+      if (voucherResult) {
+        await reserveVoucherForOrder({
+          voucher: voucherResult.voucherDoc,
+          orderId: order._id,
+          userId: req.user._id,
+          userEmail: canonicalGuestEmail,
+          discountAmount: serverDiscount,
+        });
+        if (order.status === 'confirmed') {
+          await markVoucherUsed(order._id);
+        }
+        logSecurityEvent({
+          event: 'VOUCHER_APPLIED',
+          severity: 'INFO',
+          category: 'VOUCHER',
+          outcome: 'SUCCESS',
+          req,
+          target: { type: 'voucher', code: normalizedVoucher, orderId: orderCode },
+          detail: {
+            discountAmount: serverDiscount,
+            redemptionStatus: order.status === 'confirmed' ? 'used' : 'reserved',
+          },
+        });
+      }
 
       logSecurityEvent({
         event: 'ORDER_CREATED',
@@ -487,11 +569,17 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
           checkout,
           nights: serverNights,
           rooms: serverRooms,
+          roomSubtotal,
+          serviceFee,
           total: serverTotal,
+          commissionRate,
+          commissionAmount,
+          hostNetAmount,
           voucherCode: order.voucherCode,
           discountAmount: serverDiscount,
           paymentMethod: order.paymentMethod,
           status: order.status,
+          expiresAt: order.expiresAt || null,
         },
       });
 
@@ -504,10 +592,17 @@ router.post('/', requireAuth, orderLimiter, async (req, res, next) => {
           message: `Đặt phòng thành công! Mã đơn hàng: ${orderCode}`,
         },
       };
-    });
+    };
+
+    // Thứ tự khóa cố định: withStayLock -> withVoucherLock (tránh deadlock)
+    const result = await withStayLock(canonicalStayId, () => (
+      normalizedVoucher
+        ? withVoucherLock(normalizedVoucher, runBookingCriticalSection)
+        : runBookingCriticalSection()
+    ));
 
     if (result.status === 201 && result.order) {
-      sendOrderStatusEmail(result.order, 'created');
+      sendOrderStatusEmail(result.order, 'created', config);
     }
 
     return res.status(result.status).json(result.body);
@@ -524,6 +619,8 @@ router.put('/:id/status', requireAuth, async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Trạng thái đơn hàng không hợp lệ.' });
     }
 
+    await expireStalePendingOrders();
+    const config = await getSystemConfig();
     const currentOrder = await Order.findById(req.params.id);
     if (!currentOrder) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
@@ -582,7 +679,7 @@ router.put('/:id/status', requireAuth, async (req, res, next) => {
 
     // Khách chỉ được tự hủy đơn trước giờ nhận phòng
     if (status === 'cancelled' && !isAdmin && !isStayOwner) {
-      const checkinAtMinutes = bookingMinutes(currentOrder.checkin, currentOrder.checkinTime || '14:00');
+      const checkinAtMinutes = bookingMinutes(currentOrder.checkin, currentOrder.checkinTime || config.defaultCheckinTime);
       if (Number.isFinite(checkinAtMinutes) && nowVietnamMinutes() >= checkinAtMinutes) {
         logSecurityEvent({
           event: 'ORDER_CANCEL_CUTOFF_BLOCKED',
@@ -591,7 +688,7 @@ router.put('/:id/status', requireAuth, async (req, res, next) => {
           outcome: 'BLOCKED',
           req,
           target: orderTarget,
-          detail: { checkin: currentOrder.checkin, checkinTime: currentOrder.checkinTime || '14:00' },
+          detail: { checkin: currentOrder.checkin, checkinTime: currentOrder.checkinTime || config.defaultCheckinTime },
         });
         return res.status(400).json({
           success: false,
@@ -615,12 +712,20 @@ router.put('/:id/status', requireAuth, async (req, res, next) => {
       updates.cancelledBy = isAdmin ? 'admin' : isStayOwner ? 'owner' : 'guest';
       if (currentOrder.paymentStatus === 'paid') {
         updates.paymentStatus = 'refund_pending';
+      } else if (['unpaid', 'reported_pending_verification'].includes(currentOrder.paymentStatus)) {
+        updates.paymentStatus = 'not_required';
       }
     }
 
     const order = await Order.findByIdAndUpdate(req.params.id, updates, { new: true });
     if (!order) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });
+    }
+
+    if (status === 'confirmed' || status === 'completed') {
+      await markVoucherUsed(order._id);
+    } else if (status === 'cancelled') {
+      await releaseVoucherForOrder(order._id, req, 'ORDER_CANCELLED');
     }
 
     logSecurityEvent({
@@ -638,7 +743,7 @@ router.put('/:id/status', requireAuth, async (req, res, next) => {
     });
 
     if (currentOrder.status !== status && ['confirmed', 'completed', 'cancelled'].includes(status)) {
-      sendOrderStatusEmail(order, status);
+      sendOrderStatusEmail(order, status, config);
     }
 
     res.json({ success: true, order, message: `Đã cập nhật trạng thái đơn thành: ${status}` });
@@ -650,6 +755,8 @@ router.put('/:id/status', requireAuth, async (req, res, next) => {
 // PUT /api/orders/:id/refund - Đánh dấu đã hoàn tiền cho đơn đã hủy đang chờ hoàn tiền (Chủ nhà / Quản trị viên)
 router.put('/:id/refund', requireAuth, requireRole('owner', 'admin'), async (req, res, next) => {
   try {
+    await expireStalePendingOrders();
+    const config = await getSystemConfig();
     const currentOrder = await Order.findById(req.params.id);
     if (!currentOrder) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng.' });

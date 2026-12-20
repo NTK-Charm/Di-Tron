@@ -1,4 +1,5 @@
-const CLEANING_BUFFER_MINUTES = 120;
+const DEFAULT_CLEANING_BUFFER_MINUTES = 120;
+const INACTIVE_ORDER_STATUSES = ['cancelled', 'Đã hủy', 'expired'];
 
 const todayVietnamKey = (now = new Date()) => new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Ho_Chi_Minh',
@@ -90,28 +91,42 @@ function findBlockedDateConflict(stay, checkin, nights) {
   return dateRangeKeys(checkin, nights).find((dateKey) => blockedSet.has(dateKey)) || null;
 }
 
-function hasCleaningBufferConflict({ stay, orders, checkin, checkout, checkinTime = '14:00', checkoutTime = '11:00' }) {
-  const requestedStart = bookingMinutes(checkin, checkinTime);
-  const requestedEnd = bookingMinutes(checkout, checkoutTime);
+function hasCleaningBufferConflict({
+  stay,
+  orders,
+  checkin,
+  checkout,
+  checkinTime,
+  checkoutTime,
+  cleaningBufferMinutes = DEFAULT_CLEANING_BUFFER_MINUTES,
+  defaultCheckinTime = '14:00',
+  defaultCheckoutTime = '11:00',
+}) {
+  const bufferMinutes = Number.isFinite(Number(cleaningBufferMinutes))
+    ? Math.max(0, Number(cleaningBufferMinutes))
+    : DEFAULT_CLEANING_BUFFER_MINUTES;
+  const requestedStart = bookingMinutes(checkin, checkinTime || defaultCheckinTime);
+  const requestedEnd = bookingMinutes(checkout, checkoutTime || defaultCheckoutTime);
   if (!Number.isFinite(requestedStart) || !Number.isFinite(requestedEnd)) return true;
 
   return !orders
     .filter((existing) => orderBelongsToStay(existing, stay)
-      && !['cancelled', 'Đã hủy'].includes(existing.status))
+      && !INACTIVE_ORDER_STATUSES.includes(existing.status))
     .every((existing) => {
       const existingCheckin = existing.checkin || existing.arrival;
       const existingCheckout = existing.checkout || existing.departure;
       if (!existingCheckin || !existingCheckout) return true;
-      const existingStart = bookingMinutes(existingCheckin, existing.checkinTime || '14:00');
-      const existingEnd = bookingMinutes(existingCheckout, existing.checkoutTime || '11:00');
+      const existingStart = bookingMinutes(existingCheckin, existing.checkinTime || defaultCheckinTime);
+      const existingEnd = bookingMinutes(existingCheckout, existing.checkoutTime || defaultCheckoutTime);
       if (!Number.isFinite(existingStart) || !Number.isFinite(existingEnd)) return true;
-      return requestedStart >= existingEnd + CLEANING_BUFFER_MINUTES
-        || requestedEnd + CLEANING_BUFFER_MINUTES <= existingStart;
+      return requestedStart >= existingEnd + bufferMinutes
+        || requestedEnd + bufferMinutes <= existingStart;
     });
 }
 
 module.exports = {
-  CLEANING_BUFFER_MINUTES,
+  CLEANING_BUFFER_MINUTES: DEFAULT_CLEANING_BUFFER_MINUTES,
+  INACTIVE_ORDER_STATUSES,
   todayVietnamKey,
   nowVietnamMinutes,
   bookingMinutes,
