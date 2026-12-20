@@ -32,6 +32,14 @@ const userSchema = new mongoose.Schema({
     enum: ['guest', 'owner', 'admin'],
     default: 'guest',
   },
+  isLocked: {
+    type: Boolean,
+    default: false,
+  },
+  tokenVersion: {
+    type: Number,
+    default: 0,
+  },
   createdAt: {
     type: Date,
     default: Date.now,

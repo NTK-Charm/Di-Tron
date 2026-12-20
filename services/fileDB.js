@@ -2,7 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 
-const DATA_DIR = path.join(__dirname, '../data');
+const DATA_DIR = process.env.FILE_DB_DIR
+  ? path.resolve(process.env.FILE_DB_DIR)
+  : path.join(__dirname, '../data');
 
 // Đảm bảo thư mục data/ tồn tại
 if (!fs.existsSync(DATA_DIR)) {
@@ -211,10 +213,14 @@ function matchesCriteria(item, criteria) {
     const itemVal = item[key];
 
     if (val && typeof val === 'object' && !Array.isArray(val)) {
-      // Xử lý $regex
+      // Xử lý $regex an toàn (tránh crash nếu biểu thức không hợp lệ)
       if (val.$regex) {
-        const regex = new RegExp(val.$regex, val.$options || 'i');
-        if (!regex.test(String(itemVal || ''))) return false;
+        try {
+          const regex = new RegExp(val.$regex, val.$options || 'i');
+          if (!regex.test(String(itemVal || ''))) return false;
+        } catch {
+          return false;
+        }
         continue;
       }
       // Xử lý $gte / $lte
@@ -267,6 +273,8 @@ class FileQuery {
       if (!excludeFields.length) return items;
       return items.map((item) => {
         const copy = { ...item };
+        delete copy.matchPassword;
+        delete copy.save;
         excludeFields.forEach((f) => delete copy[f]);
         return copy;
       });
@@ -291,12 +299,17 @@ function createCollection(filename, isUser = false) {
   const wrapUser = (u) => {
     if (!u) return null;
     return {
+      isLocked: false,
+      tokenVersion: 0,
       ...u,
       matchPassword: async (pwd) => await bcrypt.compare(pwd, u.password),
       save: async function () {
         const all = getItems();
         const idx = all.findIndex((x) => x._id === this._id || x.email === this.email);
-        if (idx >= 0) all[idx] = { ...this };
+        const plain = { ...this };
+        delete plain.matchPassword;
+        delete plain.save;
+        if (idx >= 0) all[idx] = plain;
         saveItems(all);
         return this;
       },
@@ -327,9 +340,13 @@ function createCollection(filename, isUser = false) {
       const _id = `${filename.replace('.json', '')}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
       let finalData = { _id, ...data, createdAt: data.createdAt || new Date().toISOString() };
 
-      if (isUser && data.password) {
-        const salt = bcrypt.genSaltSync(10);
-        finalData.password = bcrypt.hashSync(data.password, salt);
+      if (isUser) {
+        finalData.isLocked = Boolean(data.isLocked);
+        finalData.tokenVersion = Number(data.tokenVersion || 0);
+        if (data.password) {
+          const salt = bcrypt.genSaltSync(10);
+          finalData.password = bcrypt.hashSync(data.password, salt);
+        }
       }
 
       items.unshift(finalData);

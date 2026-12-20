@@ -1,72 +1,100 @@
 const express = require('express');
 const router = express.Router();
-const jwt = require('jsonwebtoken');
 const User = require('../models/User');
-
-const JWT_SECRET = process.env.JWT_SECRET || 'ditron_secret_key_2025';
-
-const publicUser = (user) => {
-  const data = typeof user.toObject === 'function' ? user.toObject() : { ...user };
-  delete data.password;
-  delete data.matchPassword;
-  delete data.save;
-  return data;
-};
-
-// Helper tạo JWT Token
-const generateToken = (id) => {
-  return jwt.sign({ id }, JWT_SECRET, { expiresIn: '30d' });
-};
+const { publicUser, signUserToken, requireAuth, requireRole } = require('../middleware/auth');
+const { authLimiter, isValidSingleEmail } = require('../middleware/security');
+const { logSecurityEvent } = require('../services/auditLogger');
 
 // POST /api/auth/register - Đăng ký tài khoản mới
-router.post('/register', async (req, res) => {
+router.post('/register', authLimiter, async (req, res, next) => {
   try {
     const { name, email, password, phone, role } = req.body;
 
-    if (!name || !email || !password) {
+    if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ họ tên, email và mật khẩu.' });
     }
 
+    const cleanName = name.trim();
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return res.status(400).json({ success: false, message: 'Họ tên phải từ 2 đến 80 ký tự.' });
+    }
+    if (!isValidSingleEmail(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: 'Email không hợp lệ.' });
+    }
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu phải từ 6 đến 128 ký tự.' });
+    }
+
     const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
+      logSecurityEvent({
+        event: 'AUTH_REGISTER_DUPLICATE',
+        severity: 'INFO',
+        category: 'AUTH',
+        outcome: 'BLOCKED',
+        req,
+        detail: { email: normalizedEmail },
+      });
       return res.status(400).json({ success: false, message: 'Email này đã được đăng ký tài khoản.' });
     }
 
+    // Chỉ cho phép đăng ký vai trò guest hoặc owner — chặn tuyệt đối tự đăng ký admin
+    const requestedRole = String(role || 'guest').trim().toLowerCase();
+    const assignedRole = requestedRole === 'owner' ? 'owner' : 'guest';
+    if (requestedRole === 'admin') {
+      logSecurityEvent({
+        event: 'AUTH_REGISTER_ROLE_DOWNGRADED',
+        severity: 'WARN',
+        category: 'AUTH',
+        outcome: 'BLOCKED',
+        req,
+        detail: { email: normalizedEmail, requestedRole: 'admin', assignedRole },
+      });
+    }
+
     const user = await User.create({
-      name: name.trim(),
+      name: cleanName,
       email: normalizedEmail,
       password,
-      phone: phone ? phone.trim() : '',
-      role: role === 'owner' ? 'owner' : (role === 'admin' ? 'admin' : 'guest'),
+      phone: typeof phone === 'string' ? phone.trim().slice(0, 20) : '',
+      role: assignedRole,
+      isLocked: false,
+      tokenVersion: 0,
     });
 
-    const token = generateToken(user._id);
+    const safeUser = publicUser(user);
+    const token = signUserToken(user);
+
+    logSecurityEvent({
+      event: 'AUTH_REGISTER_SUCCESS',
+      severity: 'INFO',
+      category: 'AUTH',
+      outcome: 'SUCCESS',
+      actor: safeUser,
+      req,
+      target: { type: 'user', id: String(safeUser._id), email: safeUser.email },
+      detail: { role: safeUser.role },
+    });
 
     res.status(201).json({
       success: true,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        createdAt: user.createdAt,
-      },
+      user: safeUser,
       token,
       message: 'Đăng ký tài khoản thành công!',
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 });
 
 // POST /api/auth/login - Đăng nhập
-router.post('/login', async (req, res) => {
+router.post('/login', authLimiter, async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
       return res.status(400).json({ success: false, message: 'Vui lòng cung cấp email và mật khẩu.' });
     }
 
@@ -74,82 +102,216 @@ router.post('/login', async (req, res) => {
     const user = await User.findOne({ email: normalizedEmail });
 
     if (!user) {
+      logSecurityEvent({
+        event: 'AUTH_LOGIN_FAILED',
+        severity: 'WARN',
+        category: 'AUTH',
+        outcome: 'BLOCKED',
+        req,
+        detail: { email: normalizedEmail, reason: 'INVALID_CREDENTIALS' },
+      });
       return res.status(401).json({ success: false, message: 'Email hoặc mật khẩu không chính xác.' });
     }
 
     const isMatch = await user.matchPassword(password);
     if (!isMatch) {
+      logSecurityEvent({
+        event: 'AUTH_LOGIN_FAILED',
+        severity: 'WARN',
+        category: 'AUTH',
+        outcome: 'BLOCKED',
+        req,
+        detail: { email: normalizedEmail, reason: 'INVALID_CREDENTIALS' },
+      });
       return res.status(401).json({ success: false, message: 'Email hoặc mật khẩu không chính xác.' });
     }
 
-    const token = generateToken(user._id);
+    const safeUser = publicUser(user);
+    if (safeUser.isLocked) {
+      logSecurityEvent({
+        event: 'AUTH_LOCKED_LOGIN_BLOCKED',
+        severity: 'CRITICAL',
+        category: 'AUTH',
+        outcome: 'BLOCKED',
+        actor: safeUser,
+        req,
+        target: { type: 'user', id: String(safeUser._id), email: safeUser.email },
+      });
+      return res.status(403).json({
+        success: false,
+        message: 'Tài khoản của bạn đang bị khóa. Vui lòng liên hệ quản trị viên.',
+      });
+    }
+
+    const token = signUserToken(user);
+
+    logSecurityEvent({
+      event: 'AUTH_LOGIN_SUCCESS',
+      severity: 'INFO',
+      category: 'AUTH',
+      outcome: 'SUCCESS',
+      actor: safeUser,
+      req,
+      target: { type: 'user', id: String(safeUser._id), email: safeUser.email },
+    });
 
     res.json({
       success: true,
-      user: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-        role: user.role,
-        createdAt: user.createdAt,
-      },
+      user: safeUser,
       token,
       message: 'Đăng nhập thành công!',
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 });
 
-// GET /api/auth/me - Lấy thông tin user hiện tại qua email hoặc token
-router.get('/me', async (req, res) => {
-  try {
-    const email = req.query.email;
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Thiếu thông tin email.' });
-    }
-    const user = await User.findOne({ email: email.trim().toLowerCase() });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng.' });
-    }
-    res.json({ success: true, user: publicUser(user) });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
-  }
+// GET /api/auth/me - Lấy thông tin người dùng hiện tại từ JWT
+router.get('/me', requireAuth, async (req, res) => {
+  res.json({ success: true, user: req.user });
 });
 
-// PUT /api/auth/profile - Cập nhật thông tin tài khoản
-router.put('/profile', async (req, res) => {
+// PUT /api/auth/profile - Cập nhật hồ sơ của chính người dùng đã đăng nhập
+router.put('/profile', requireAuth, async (req, res, next) => {
   try {
     const { email, name, phone } = req.body;
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Thiếu email để cập nhật.' });
+
+    if (typeof email === 'string' && email.trim() && email.trim().toLowerCase() !== req.user.email) {
+      logSecurityEvent({
+        event: 'AUTH_PROFILE_IDOR_IGNORED',
+        severity: 'WARN',
+        category: 'SECURITY',
+        outcome: 'BLOCKED',
+        req,
+        detail: { attemptedEmail: email.trim().toLowerCase() },
+      });
     }
 
-    const user = await User.findOne({ email: email.trim().toLowerCase() });
-    if (!user) {
-      return res.status(404).json({ success: false, message: 'Không tìm thấy người dùng.' });
+    const changedFields = [];
+    if (typeof name === 'string' && name.trim()) {
+      const cleanName = name.trim();
+      if (cleanName.length < 2 || cleanName.length > 80) {
+        return res.status(400).json({ success: false, message: 'Họ tên phải từ 2 đến 80 ký tự.' });
+      }
+      req.userDoc.name = cleanName;
+      changedFields.push('name');
+    }
+    if (phone !== undefined) {
+      if (typeof phone !== 'string' || phone.trim().length > 20) {
+        return res.status(400).json({ success: false, message: 'Số điện thoại không hợp lệ.' });
+      }
+      req.userDoc.phone = phone.trim();
+      changedFields.push('phone');
     }
 
-    if (name) user.name = name.trim();
-    if (phone !== undefined) user.phone = phone.trim();
+    await req.userDoc.save();
+    const updatedUser = publicUser(req.userDoc);
 
-    await user.save();
+    logSecurityEvent({
+      event: 'AUTH_PROFILE_UPDATED',
+      severity: 'INFO',
+      category: 'AUTH',
+      outcome: 'SUCCESS',
+      actor: updatedUser,
+      req,
+      target: { type: 'user', id: String(updatedUser._id), email: updatedUser.email },
+      detail: { changedFields },
+    });
 
-    res.json({ success: true, user: publicUser(user), message: 'Cập nhật hồ sơ thành công!' });
+    res.json({ success: true, user: updatedUser, message: 'Cập nhật hồ sơ thành công!' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
   }
 });
 
-// GET /api/auth/users - Danh sách người dùng (dành cho trang Admin)
-router.get('/users', async (req, res) => {
+// POST /api/auth/logout-all - Thu hồi toàn bộ token đang hoạt động của chính người dùng
+router.post('/logout-all', requireAuth, async (req, res, next) => {
   try {
-    const users = await User.find().select('-password').sort({ createdAt: -1 });
+    req.userDoc.tokenVersion = Number(req.userDoc.tokenVersion || 0) + 1;
+    await req.userDoc.save();
+
+    logSecurityEvent({
+      event: 'AUTH_LOGOUT_ALL',
+      severity: 'WARN',
+      category: 'AUTH',
+      outcome: 'SUCCESS',
+      req,
+      target: { type: 'user', id: String(req.user._id), email: req.user.email },
+      detail: { newTokenVersion: req.userDoc.tokenVersion },
+    });
+
+    res.json({
+      success: true,
+      message: 'Đã đăng xuất khỏi mọi thiết bị. Vui lòng đăng nhập lại.',
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/auth/users - Danh sách người dùng (Chỉ Quản trị viên)
+router.get('/users', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const rawUsers = await User.find().select('-password').sort({ createdAt: -1 });
+    const users = rawUsers.map(publicUser);
+
+    logSecurityEvent({
+      event: 'ADMIN_VIEW_USERS',
+      severity: 'INFO',
+      category: 'ADMIN',
+      outcome: 'SUCCESS',
+      req,
+      detail: { count: users.length },
+    });
+
     res.json({ success: true, users });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    next(error);
+  }
+});
+
+// PUT /api/auth/users/:id/lock - Khóa hoặc mở khóa tài khoản & thu hồi phiên ngay lập tức (Chỉ Quản trị viên)
+router.put('/users/:id/lock', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const targetUser = await User.findById(req.params.id);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+    }
+
+    if (String(targetUser._id) === String(req.user._id)) {
+      return res.status(400).json({ success: false, message: 'Không thể tự khóa tài khoản đang đăng nhập.' });
+    }
+
+    const nextLocked = Boolean(req.body.isLocked);
+    targetUser.isLocked = nextLocked;
+    targetUser.tokenVersion = Number(targetUser.tokenVersion || 0) + 1;
+    await targetUser.save();
+
+    const safeTarget = publicUser(targetUser);
+
+    logSecurityEvent({
+      event: nextLocked ? 'ADMIN_USER_LOCKED' : 'ADMIN_USER_UNLOCKED',
+      severity: 'CRITICAL',
+      category: 'ADMIN',
+      outcome: 'SUCCESS',
+      req,
+      target: { type: 'user', id: String(safeTarget._id), email: safeTarget.email },
+      detail: {
+        isLocked: nextLocked,
+        newTokenVersion: safeTarget.tokenVersion,
+        reason: typeof req.body.reason === 'string' ? req.body.reason.trim().slice(0, 200) : '',
+      },
+    });
+
+    res.json({
+      success: true,
+      user: safeTarget,
+      message: nextLocked
+        ? `Đã khóa tài khoản ${safeTarget.email} và thu hồi mọi phiên đăng nhập.`
+        : `Đã mở khóa tài khoản ${safeTarget.email}.`,
+    });
+  } catch (error) {
+    next(error);
   }
 });
 
