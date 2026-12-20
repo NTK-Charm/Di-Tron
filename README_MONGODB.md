@@ -1,40 +1,41 @@
-# Chạy ứng dụng MERN
+# Hướng dẫn bật MongoDB Atlas (Dual-Database Adapter)
 
-Ứng dụng gồm React/Vite frontend, Node.js/Express API, và Mongoose cho MongoDB.
-Mặc định backend sử dụng file database JSON tại `data/*.json` để chạy demo
-không cần máy chủ MongoDB.
+Ứng dụng sử dụng **React 18 / Vite 6**, **Node.js / Express 4** và **Mongoose v8**.
+Mặc định backend chạy bằng File Database JSON tại `data/*.json` (không cần cài MongoDB). Khi cấu hình `MONGODB_URI` hợp lệ, toàn bộ 8 model (`User`, `Stay`, `Category`, `Order`, `Review`, `SystemConfig`, `Voucher`, `VoucherRedemption`) tự động chuyển sang MongoDB Atlas.
 
-## Phát triển local
+## 1. Phát triển local (File JSON)
 
-```bash
+```powershell
 npm install
 npm run dev
 ```
 
-Mở `http://localhost:5173`. Vite chuyển tiếp `/api` sang Express ở cổng 3000.
+Mở `http://localhost:5173`. Vite chuyển tiếp `/api` sang Express ở cổng `3000`.
 
-## Build và chạy production
+## 2. Build và chạy production (1 cổng duy nhất)
 
-```bash
+```powershell
 npm run build
 npm start
 ```
 
-Express phục vụ frontend đã build trong `dist/` và API tại `/api`.
+Express phục vụ giao diện đã build trong `dist/` và REST API tại `/api` trên cùng địa chỉ `http://localhost:3000`.
 
-## Bật MongoDB khi sẵn sàng
+## 3. Bật MongoDB Atlas
 
-Tạo file `.env` ở thư mục gốc từ `.env.example`, sau đó cấu hình:
+Sao chép `.env.example` thành `.env` ở thư mục gốc và cấu hình:
 
 ```env
 MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>/<database>?retryWrites=true&w=majority
+JWT_SECRET=<chuoi_ngau_nhien_toi_thieu_32_ky_tu>
 ```
 
-Khởi động lại backend. Khi kết nối MongoDB thành công, Mongoose sẽ dùng MongoDB;
-nếu không có URI hoặc kết nối không thành công, ứng dụng vẫn chạy với JSON files.
-JSON và MongoDB là hai kho dữ liệu riêng biệt, không tự di chuyển/sao chép dữ liệu.
+Khởi động lại backend (`npm start` hoặc `npm run dev`).
+- Khi kết nối thành công: `GET /api/status` trả `databaseMode: "MongoDB Atlas"`.
+- Nếu chưa cấu hình `MONGODB_URI` hoặc mất kết nối: backend fallback về `File Database (JSON)`.
+- **Lưu ý:** Dữ liệu JSON và MongoDB là hai kho riêng biệt, không tự đồng bộ qua lại. Khi mới chuyển sang MongoDB trống, `SystemConfig` mặc định được tự động tạo ở lần đọc đầu tiên; cần tạo/cấu hình tài khoản quản trị và voucher ban đầu trong MongoDB (không tự seed mặc định như `data/*.json`).
 
-## Tài khoản demo (JSON database)
+## 4. Tài khoản demo (JSON database)
 
 | Vai trò | Email | Mật khẩu |
 |---|---|---|
@@ -42,6 +43,17 @@ JSON và MongoDB là hai kho dữ liệu riêng biệt, không tự di chuyển/
 | Chủ nhà | `host@ditron.vn` | `hostpassword123` |
 | Khách hàng | `guest@ditron.vn` | `guestpassword123` |
 
-Đây là ứng dụng demo: chưa dùng cho thanh toán thật hoặc lưu dữ liệu cá nhân
-production. Hãy cấu hình `JWT_SECRET` riêng và rà soát xác thực/phân quyền
-trước khi triển khai công khai.
+## 5. Kiểm thử bảo mật & nghiệp vụ tự động
+
+```powershell
+npm run test:security
+```
+
+Lệnh này tự chạy server với thư mục `FILE_DB_DIR` và `AUDIT_LOG_PATH` tạm cô lập (`os.tmpdir()`), kiểm tra **21/21** kịch bản bảo mật và nghiệp vụ chuẩn mà không đụng tới dữ liệu thật trong `data/*.json` hoặc MongoDB.
+
+## 6. Lưu ý triển khai
+
+- Bắt buộc đặt `JWT_SECRET` riêng (tối thiểu 16 ký tự, khuyến nghị 32+ ký tự) khi chạy `NODE_ENV=production`.
+- Thanh toán VietQR là mô phỏng đối soát thủ công; không dùng cho giao dịch thẻ thật.
+- Cấu hình email tự động cần `MAIL_USER` và Gmail App Password 16 ký tự (`MAIL_PASS`) trong `.env`.
+- Chi tiết kiến trúc, phân công và lộ trình nâng cấp xem tại [`README.md`](./README.md) và [`PHAN_CONG.md`](./PHAN_CONG.md).
