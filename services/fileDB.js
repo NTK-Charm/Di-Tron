@@ -288,6 +288,8 @@ function matchesCriteria(item, criteria) {
         if (!val.$all.every((v) => arr.includes(v))) return false;
         continue;
       }
+    } else if (key === '_id') {
+      if (String(itemVal) !== String(val)) return false;
     } else {
       // So sánh bằng thông thường
       if (itemVal !== val) return false;
@@ -348,9 +350,24 @@ class FileQuery {
 }
 
 // Tạo Collection Engine cho từng bảng dữ liệu
-function createCollection(filename, isUser = false) {
+function createCollection(filename, isUser = false, uniqueFields = []) {
   const getItems = () => readJSON(filename);
   const saveItems = (items) => writeJSON(filename, items);
+
+  const assertUnique = (items, doc, excludeIndex = -1) => {
+    for (const field of uniqueFields) {
+      const value = doc[field];
+      if (value === undefined || value === null || value === '') continue;
+      const conflict = items.some((item, idx) => (
+        idx !== excludeIndex && item[field] !== undefined && String(item[field]) === String(value)
+      ));
+      if (conflict) {
+        const err = new Error(`Trùng giá trị khóa duy nhất "${field}".`);
+        err.code = 11000;
+        throw err;
+      }
+    }
+  };
 
   const wrapUser = (u) => {
     if (!u) return null;
@@ -405,6 +422,7 @@ function createCollection(filename, isUser = false) {
         }
       }
 
+      assertUnique(items, finalData);
       items.unshift(finalData);
       saveItems(items);
       return isUser ? wrapUser(finalData) : finalData;
@@ -415,7 +433,21 @@ function createCollection(filename, isUser = false) {
       const index = items.findIndex((item) => String(item._id) === String(id));
       if (index < 0) return null;
 
-      items[index] = { ...items[index], ...updates };
+      const nextDoc = { ...items[index], ...updates };
+      assertUnique(items, nextDoc, index);
+      items[index] = nextDoc;
+      saveItems(items);
+      return isUser ? wrapUser(items[index]) : items[index];
+    },
+
+    async findOneAndUpdate(criteria = {}, updates = {}, options = {}) {
+      const items = getItems();
+      const index = items.findIndex((item) => matchesCriteria(item, criteria));
+      if (index < 0) return null;
+
+      const nextDoc = { ...items[index], ...updates };
+      assertUnique(items, nextDoc, index);
+      items[index] = nextDoc;
       saveItems(items);
       return isUser ? wrapUser(items[index]) : items[index];
     },
@@ -440,12 +472,12 @@ function createCollection(filename, isUser = false) {
 }
 
 module.exports = {
-  users: createCollection('users.json', true),
+  users: createCollection('users.json', true, ['email']),
   stays: createCollection('stays.json', false),
-  orders: createCollection('orders.json', false),
-  categories: createCollection('categories.json', false),
-  reviews: createCollection('reviews.json', false),
-  systemConfigs: createCollection('systemConfigs.json', false),
-  vouchers: createCollection('vouchers.json', false),
-  voucherRedemptions: createCollection('voucherRedemptions.json', false),
+  orders: createCollection('orders.json', false, ['orderCode']),
+  categories: createCollection('categories.json', false, ['name']),
+  reviews: createCollection('reviews.json', false, ['orderId']),
+  systemConfigs: createCollection('systemConfigs.json', false, ['key']),
+  vouchers: createCollection('vouchers.json', false, ['code']),
+  voucherRedemptions: createCollection('voucherRedemptions.json', false, ['orderId']),
 };

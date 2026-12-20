@@ -989,6 +989,190 @@ async function main() {
     assert.strictEqual(rebookRes.status, 201, `Đặt lại phòng & HOLD10 sau hết hạn thất bại: ${rebookRes.raw}`);
   });
 
+  // 22. Regression suite cho toàn bộ lỗi phát hiện ở đợt review độc lập
+  await runCase('22. Regression: validate ngày/quota/buffer, RBAC voucher, race DELETE/confirm-vs-expiry & refund expired', async () => {
+    const validFrom = new Date(Date.now() - 86400000).toISOString();
+    const validTo = new Date(Date.now() + 30 * 86400000).toISOString();
+
+    // (a) Config amenitiesCatalog rỗng bị chặn
+    const emptyAmenities = await apiFetch('/api/admin/config', {
+      method: 'PUT',
+      token: adminToken,
+      body: { amenitiesCatalog: [] },
+    });
+    assert.strictEqual(emptyAmenities.status, 400);
+
+    // (b) Non-admin bị chặn ở /api/admin/vouchers
+    const guestAdminList = await apiFetch('/api/admin/vouchers', { token: guestToken });
+    assert.strictEqual(guestAdminList.status, 403);
+    const guestAdminCreate = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: guestToken,
+      body: { code: 'HACKED', title: 'Hack', discountType: 'percent', discountValue: 10, validFrom, validTo },
+    });
+    assert.strictEqual(guestAdminCreate.status, 403);
+
+    // (c) validFrom: null (lỗi new Date(null) -> 1970), maxDiscountAmount: 0, perUser > total
+    const nullDate = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: { code: 'NULLDATE', title: 'Null date', discountType: 'percent', discountValue: 10, validFrom: null, validTo },
+    });
+    assert.strictEqual(nullDate.status, 400);
+
+    const zeroCap = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: { code: 'ZEROCAP', title: 'Zero cap', discountType: 'percent', discountValue: 10, maxDiscountAmount: 0, validFrom, validTo },
+    });
+    assert.strictEqual(zeroCap.status, 400);
+
+    const badQuota = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: { code: 'BADQUOTA', title: 'Bad quota', discountType: 'percent', discountValue: 10, usageLimitTotal: 1, usageLimitPerUser: 5, validFrom, validTo },
+    });
+    assert.strictEqual(badQuota.status, 400);
+
+    // (d) Validate chặn nights/rooms vượt biên & fixed > subtotal & malformed ID trả 404
+    const hugeRooms = await apiFetch('/api/vouchers/validate', {
+      method: 'POST',
+      token: guestToken,
+      body: { code: 'CHILL10', items: [{ stayId: 'stay_01', nights: 9999, rooms: 999 }] },
+    });
+    assert.strictEqual(hugeRooms.status, 400);
+
+    const bigFixed = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: { code: 'BIGFIX', title: 'Giảm 5 triệu', discountType: 'fixed', discountValue: 5000000, validFrom, validTo },
+    });
+    assert.strictEqual(bigFixed.status, 201);
+    const exceedCheck = await apiFetch('/api/vouchers/validate', {
+      method: 'POST',
+      token: guestToken,
+      body: { code: 'BIGFIX', items: [{ stayId: 'stay_01', nights: 1, rooms: 1 }] },
+    });
+    assert.strictEqual(exceedCheck.status, 400);
+
+    const badPutNullDate = await apiFetch(`/api/admin/vouchers/${bigFixed.data.voucher._id}`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { validFrom: null },
+    });
+    assert.strictEqual(badPutNullDate.status, 400);
+
+    const missingOrder = await apiFetch('/api/orders/nonexistent-id-12345/refund', { method: 'PUT', token: adminToken });
+    assert.strictEqual(missingOrder.status, 404);
+
+    // (e) Hoa hồng netRoomRevenue khi có voucher (không tính lên phí dịch vụ)
+    const commVoucher = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: { code: 'COMM200', title: 'Giảm 200k', discountType: 'fixed', discountValue: 200000, validFrom, validTo },
+    });
+    assert.strictEqual(commVoucher.status, 201);
+    // stay_01: 2 * 1,250,000 = 2,500,000; -200,000 -> netRoomRevenue = 2,300,000; fee 100,000 -> total 2,400,000
+    // commission 10% of 2,300,000 = 230,000; hostNet = 2,070,000
+    const commOrder = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Comm Check',
+        phone: '0912345678',
+        checkin: futureDate(120),
+        checkout: futureDate(122),
+        voucherCode: 'COMM200',
+        paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+      },
+    });
+    assert.strictEqual(commOrder.status, 201, `Tạo đơn COMM200 thất bại: ${commOrder.raw}`);
+    assert.strictEqual(commOrder.data.order.commissionAmount, 230000);
+    assert.strictEqual(commOrder.data.order.hostNetAmount, 2070000);
+
+    // (f) cleaningBufferMinutes động: đặt đệm 240p -> đơn cách 180p bị 409
+    await apiFetch('/api/admin/config', { method: 'PUT', token: adminToken, body: { cleaningBufferMinutes: 240 } });
+    const tightBooking = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Tight Buffer',
+        phone: '0912345678',
+        checkin: futureDate(122),
+        checkout: futureDate(124),
+        checkinTime: '14:00', // cách checkout 11:00 đúng 180 phút < 240 phút
+        checkoutTime: '11:00',
+        paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+      },
+    });
+    assert.strictEqual(tightBooking.status, 409, `Đệm 240p phải chặn cách 180p bằng 409, nhận ${tightBooking.status}`);
+    await apiFetch('/api/admin/config', { method: 'PUT', token: adminToken, body: { cleaningBufferMinutes: 120 } });
+
+    // (g) Race DELETE voucher vs POST /api/orders (khóa chung withVoucherLock)
+    const delRaceVoucher = await apiFetch('/api/admin/vouchers', {
+      method: 'POST',
+      token: adminToken,
+      body: { code: 'DELRACE', title: 'Race delete', discountType: 'fixed', discountValue: 50000, validFrom, validTo },
+    });
+    assert.strictEqual(delRaceVoucher.status, 201);
+    const [delRes, bookRes] = await Promise.all([
+      apiFetch(`/api/admin/vouchers/${delRaceVoucher.data.voucher._id}`, { method: 'DELETE', token: adminToken }),
+      apiFetch('/api/orders', {
+        method: 'POST',
+        token: guestToken,
+        body: {
+          stayId: 'stay_03',
+          guestName: 'Delete Race',
+          phone: '0912345678',
+          checkin: futureDate(130),
+          checkout: futureDate(132),
+          voucherCode: 'DELRACE',
+          paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+        },
+      }),
+    ]);
+    const validRacePair = (delRes.status === 200 && bookRes.status === 400)
+      || (delRes.status === 409 && bookRes.status === 201);
+    assert.ok(validRacePair, `Race DELETE/POST bất thường: del=${delRes.status}, book=${bookRes.status}`);
+
+    // (h) Confirm-vs-expiry race: đơn đã hết hạn không bị ghi đè ngược về confirmed
+    const raceExpOrder = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_06',
+        guestName: 'Exp Confirm Race',
+        phone: '0912345678',
+        checkin: futureDate(140),
+        checkout: futureDate(142),
+        paymentMethod: 'Chuyển khoản ngân hàng',
+      },
+    });
+    assert.strictEqual(raceExpOrder.status, 201);
+    const ordersPath = path.join(tempDataDir, 'orders.json');
+    const ordersJson = JSON.parse(fs.readFileSync(ordersPath, 'utf8'));
+    const expIdx = ordersJson.findIndex((o) => String(o._id) === String(raceExpOrder.data.order._id));
+    ordersJson[expIdx].expiresAt = new Date(Date.now() - 60000).toISOString();
+    fs.writeFileSync(ordersPath, JSON.stringify(ordersJson, null, 2), 'utf8');
+
+    const [confirmAttempt] = await Promise.all([
+      apiFetch(`/api/orders/${raceExpOrder.data.order._id}/status`, { method: 'PUT', token: adminToken, body: { status: 'confirmed' } }),
+      apiFetch('/api/stays/stay_06/availability'),
+    ]);
+    assert.strictEqual(confirmAttempt.status, 400, `Xác nhận đơn đã quá hạn phải bị chặn 400, nhận ${confirmAttempt.status}`);
+
+    // (i) Đơn expired + refund_pending vẫn hoàn tiền được qua /refund
+    const ordersJson2 = JSON.parse(fs.readFileSync(ordersPath, 'utf8'));
+    const expIdx2 = ordersJson2.findIndex((o) => String(o._id) === String(raceExpOrder.data.order._id));
+    ordersJson2[expIdx2].paymentStatus = 'refund_pending';
+    fs.writeFileSync(ordersPath, JSON.stringify(ordersJson2, null, 2), 'utf8');
+    const refundExpired = await apiFetch(`/api/orders/${raceExpOrder.data.order._id}/refund`, { method: 'PUT', token: adminToken });
+    assert.strictEqual(refundExpired.status, 200, `Hoàn tiền đơn expired+refund_pending thất bại: ${refundExpired.raw}`);
+    assert.strictEqual(refundExpired.data.order.paymentStatus, 'refunded');
+  });
+
   // 15. Ứng cứu sự cố: Admin khóa tài khoản + User đăng xuất mọi thiết bị
   await runCase('15. Ứng cứu sự cố: Khóa tài khoản & Thu hồi phiên tức thì (kể cả /api/reviews)', async () => {
     const lockRes = await apiFetch(`/api/auth/users/${hackerUser._id}/lock`, {
@@ -1156,6 +1340,14 @@ async function main() {
     ];
     const missingNew = newExpectedEvents.filter((ev) => !events.has(ev));
     assert.strictEqual(missingNew.length, 0, `Thiếu sự kiện Audit Log mới: ${missingNew.join(', ')}`);
+
+    // Kiểm tra không bị bypass HTTP_ACTIVITY bằng đường dẫn viết hoa /API/
+    const beforeUpperLogs = await apiFetch('/api/admin/audit-logs?limit=500', { token: adminToken });
+    const beforeUpperCount = beforeUpperLogs.data.logs.filter((e) => e.event === 'HTTP_ACTIVITY' && e.path === '/API/orders').length;
+    await apiFetch('/API/orders', { token: adminToken });
+    const afterUpperLogs = await apiFetch('/api/admin/audit-logs?limit=500', { token: adminToken });
+    const afterUpperCount = afterUpperLogs.data.logs.filter((e) => e.event === 'HTTP_ACTIVITY' && e.path === '/API/orders').length;
+    assert.ok(afterUpperCount > beforeUpperCount, 'Đường dẫn /API/orders phải vẫn ghi HTTP_ACTIVITY!');
   });
 
   const failed = results.filter((r) => !r.ok);

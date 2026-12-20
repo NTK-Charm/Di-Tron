@@ -90,11 +90,19 @@ function toPublicConfig(cfg) {
 async function ensureConfigDocument() {
   let doc = await SystemConfig.findOne({ key: 'default' });
   if (!doc) {
-    doc = await SystemConfig.create({
-      ...DEFAULT_SYSTEM_CONFIG,
-      updatedBy: 'system',
-      updatedAt: new Date(),
-    });
+    try {
+      doc = await SystemConfig.create({
+        ...DEFAULT_SYSTEM_CONFIG,
+        updatedBy: 'system',
+        updatedAt: new Date(),
+      });
+    } catch (err) {
+      if (err?.code === 11000) {
+        doc = await SystemConfig.findOne({ key: 'default' });
+      } else {
+        throw err;
+      }
+    }
   }
   return doc;
 }
@@ -170,8 +178,8 @@ function validateConfigUpdates(body = {}) {
   }
 
   if (body.amenitiesCatalog !== undefined) {
-    if (!Array.isArray(body.amenitiesCatalog) || body.amenitiesCatalog.length > 30) {
-      errors.push('Danh sách tiện nghi không hợp lệ (tối đa 30 mục).');
+    if (!Array.isArray(body.amenitiesCatalog) || body.amenitiesCatalog.length < 1 || body.amenitiesCatalog.length > 30) {
+      errors.push('Danh sách tiện nghi phải có từ 1 đến 30 mục.');
     } else {
       const cleaned = [];
       const seenCodes = new Set();
