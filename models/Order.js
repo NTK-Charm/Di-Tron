@@ -101,13 +101,29 @@ const orderSchema = new mongoose.Schema({
   },
   paymentStatus: {
     type: String,
-    enum: ['unpaid', 'reported_pending_verification', 'paid', 'not_required'],
+    enum: ['unpaid', 'reported_pending_verification', 'paid', 'refund_pending', 'refunded', 'not_required'],
     default: 'unpaid',
   },
   status: {
     type: String,
     enum: ['confirmed', 'pending', 'cancelled', 'completed'],
-    default: 'confirmed',
+    default: 'pending',
+  },
+  cancelledAt: {
+    type: Date,
+  },
+  cancelledBy: {
+    type: String,
+    default: '',
+    trim: true,
+  },
+  refundedAt: {
+    type: Date,
+  },
+  refundedBy: {
+    type: String,
+    default: '',
+    trim: true,
   },
   note: {
     type: String,

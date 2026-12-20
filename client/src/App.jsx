@@ -51,6 +51,45 @@ const BANK_CONFIG = {
 };
 const BOOKING_TIMES = Array.from({ length: 96 }, (_, index) =>
   `${String(Math.floor(index / 4)).padStart(2, '0')}:${String((index % 4) * 15).padStart(2, '0')}`);
+const ORDER_STATUS_LABELS = {
+  pending: 'Chờ xác nhận',
+  confirmed: 'Đã xác nhận',
+  cancelled: 'Đã hủy',
+  completed: 'Đã hoàn thành',
+};
+const PAYMENT_STATUS_LABELS = {
+  unpaid: 'Chưa thanh toán',
+  reported_pending_verification: 'Chờ đối soát',
+  paid: 'Đã thanh toán',
+  refund_pending: 'Chờ hoàn tiền',
+  refunded: 'Đã hoàn tiền',
+  not_required: 'Không yêu cầu thanh toán trước',
+};
+const ratingLabel = stay => (Number(stay?.rating) > 0 ? Number(stay.rating).toFixed(2).replace(/\.?0+$/, '') : 'Mới');
+const resolveMaxGuests = stay => {
+  const explicit = Number(stay?.maxGuests);
+  if (Number.isFinite(explicit) && explicit > 0) return Math.min(20, Math.floor(explicit));
+  const match = String(stay?.detail || '').match(/(\d+)\s*khách/i);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed) && parsed > 0) return Math.min(20, Math.floor(parsed));
+  }
+  return 6;
+};
+const nowVietnamMinutes = () => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(new Date());
+  const get = type => Number(parts.find(p => p.type === type)?.value || 0);
+  const hour = get('hour') === 24 ? 0 : get('hour');
+  return Date.UTC(get('year'), get('month') - 1, get('day'), hour, get('minute')) / 60000;
+};
 const localDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const bookingMinutes = (date, time) => {
   if (!date || !time) return NaN;
@@ -243,6 +282,9 @@ function useLoad(loader, deps = []) {
 
 function Header() {
   const user = useCurrentUser();
+  const location = useLocation();
+  const isHome = location.pathname === '/';
+  const [scrolled, setScrolled] = useState(false);
   const [cartCount, setCartCount] = useState(readCart().length);
   useEffect(() => {
     const refresh = () => {
@@ -255,17 +297,24 @@ function Header() {
       window.removeEventListener('odau-state', refresh);
     };
   }, []);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 36);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [location.pathname]);
   function logout() {
     localStorage.removeItem('odauUser');
     localStorage.removeItem('odauToken');
     localStorage.removeItem('odauSession');
     window.dispatchEvent(new Event('odau-state'));
   }
+  const headerClass = `site-header${isHome ? ' is-hero' : ''}${scrolled ? ' is-scrolled' : ''}`;
   return (
-    <header className="site-header">
+    <header className={headerClass}>
       <div className="header-inner">
         <Link className="brand" to="/"><span className="brand-mark">Đ</span> Đi Trốn</Link>
-        <nav className="nav-links">
+        <nav className="nav-links" aria-label="Điều hướng chính">
           <NavLink to="/search">Khám phá</NavLink>
           <NavLink to="/categories">Danh mục</NavLink>
           {user?.role === 'guest' && <><NavLink to="/orders">Đơn của tôi</NavLink><NavLink to="/vouchers">Voucher</NavLink></>}
@@ -273,13 +322,13 @@ function Header() {
           {user?.role === 'admin' && <NavLink to="/admin">Quản trị</NavLink>}
         </nav>
         <div className="header-actions">
-          <Link className="btn btn-outline cart-link" to="/cart">Giỏ hàng <span>{cartCount}</span></Link>
+          <Link className="header-link-action" to="/cart">Giỏ hàng <span className="header-cart-count">{cartCount}</span></Link>
           {user ? (
             <>
-              <Link className="btn btn-quiet user-link" to="/account">{user.name}</Link>
-              <button className="text-button" onClick={logout}>Đăng xuất</button>
+              <Link className="user-link" to="/account">{user.name}</Link>
+              <button type="button" className="header-logout" onClick={logout}>Đăng xuất</button>
             </>
-          ) : <Link className="btn" to="/account">Đăng nhập</Link>}
+          ) : <Link className="btn btn-header-cta" to="/account">Đăng nhập</Link>}
         </div>
       </div>
     </header>
@@ -289,13 +338,19 @@ function Header() {
 function Footer() {
   return <footer className="footer"><div className="container footer-inner">
     <Link className="brand" to="/"><span className="brand-mark">Đ</span> Đi Trốn</Link>
-    <p>Tìm một nơi thật hợp để nghỉ ngơi và khám phá Việt Nam. · <span className="version-badge" style={{ fontWeight: 700, color: 'var(--green)' }}>Phiên bản 1.0</span></p>
+    <nav className="footer-links" aria-label="Liên kết cuối trang">
+      <Link to="/search">Khám phá</Link>
+      <Link to="/categories">Danh mục</Link>
+      <Link to="/vouchers">Voucher</Link>
+      <Link to="/account">Tài khoản</Link>
+    </nav>
+    <p>Tìm một nơi hợp để nghỉ ngơi khắp Việt Nam · Phiên bản 1.0</p>
   </div></footer>;
 }
 
 function Page({ title, children, className = '' }) {
   return <main className={`container page ${className}`}>
-    {title && <div className="page-heading"><p className="eyebrow">Đi Trốn · LƯU TRÚ VIỆT NAM</p><h1>{title}</h1></div>}
+    {title && <div className="page-heading"><h1>{title}</h1></div>}
     {children}
   </main>;
 }
@@ -304,14 +359,14 @@ function Notice({ error, children }) {
   return error ? <div className="notice error">{error}</div> : children || null;
 }
 
-function StayCard({ stay }) {
+function StayCard({ stay, searchQuery = '' }) {
   return <article className="stay-card">
-    <Link to={`/stay/${stay._id}`}>
-      <div className="stay-image" style={{ backgroundImage: `url("${stay.image}")` }}>
-        {stay.badge && <span className="badge">{stay.badge}</span>}
+    <Link to={`/stay/${stay._id}${searchQuery ? `?${searchQuery}` : ''}`}>
+      <div className="stay-image">
+        <img src={stay.image} alt={stay.name} loading="lazy" />
       </div>
       <div className="stay-info">
-        <div className="stay-top"><h3 className="stay-title">{stay.name}</h3><span className="rating">★ {stay.rating || '5.0'}</span></div>
+        <div className="stay-top"><h3 className="stay-title">{stay.name}</h3><span className="rating">★ {ratingLabel(stay)}</span></div>
         <p className="stay-location">{stay.place} · {stay.detail || stay.type}</p>
         <div className="stay-bottom"><span>{stay.type}</span><strong className="stay-price">{money(stay.price)} <small>/ đêm</small></strong></div>
       </div>
@@ -319,11 +374,11 @@ function StayCard({ stay }) {
   </article>;
 }
 
-function StayGrid({ stays, loading, error }) {
+function StayGrid({ stays, loading, error, searchQuery = '' }) {
   if (loading) return <p className="muted">Đang tải danh sách chỗ nghỉ…</p>;
   if (error) return <Notice error={error} />;
   if (!stays?.length) return <div className="empty-state">Chưa tìm thấy chỗ nghỉ phù hợp. Hãy thử thay đổi bộ lọc.</div>;
-  return <div className="stay-grid">{stays.map(stay => <StayCard key={stay._id} stay={stay} />)}</div>;
+  return <div className="stay-grid">{stays.map(stay => <StayCard key={stay._id} stay={stay} searchQuery={searchQuery} />)}</div>;
 }
 
 function Home() {
@@ -338,24 +393,110 @@ function Home() {
     if (form.get('checkout')) query.set('checkout', form.get('checkout'));
     navigate(`/search?${query}`);
   }
+  const stays = Array.isArray(data) ? data : [];
+  const spotlight = stays[0] || null;
+  const gridStays = stays.slice(1, 7);
+  const destinationMap = stays.reduce((acc, stay) => {
+    const raw = String(stay.place || '').trim();
+    if (!raw) return acc;
+    const key = raw.toLocaleLowerCase('vi');
+    if (!acc[key]) {
+      acc[key] = { label: raw, count: 0 };
+    } else if (raw !== raw.toLowerCase() && acc[key].label === acc[key].label.toLowerCase()) {
+      acc[key].label = raw;
+    }
+    acc[key].count += 1;
+    return acc;
+  }, {});
+  const destinations = Object.values(destinationMap)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6)
+    .map(item => [item.label, item.count]);
+
   return <>
-    <section className="hero"><div className="container"><div className="hero-panel">
-      <div className="hero-content"><p className="eyebrow">ĐI TRỐN THEO CÁCH CỦA BẠN</p>
-        <h1>Tìm nơi chốn<br />để thấy bình yên.</h1>
-        <p>Khám phá những homestay, villa và căn hộ được yêu thích khắp Việt Nam.</p>
+    <section className="hero-stage">
+      <div className="hero-stage-inner">
+        <h1>Tìm nơi chốn để thấy bình yên.</h1>
+        <p className="hero-subtitle">Homestay, villa và căn hộ chọn lọc khắp Việt Nam, kiểm tra lịch trống chính xác theo giờ.</p>
+        <form className="search-panel" onSubmit={search}>
+          <label>Điểm đến<input name="destination" placeholder="Đà Lạt, Hội An, Đà Nẵng..." /></label>
+          <label>Nhận phòng<input name="checkin" type="date" /></label>
+          <label>Trả phòng<input name="checkout" type="date" /></label>
+          <button className="btn" type="submit">Tìm chỗ nghỉ</button>
+        </form>
       </div>
-      <form className="search-panel" onSubmit={search}>
-        <label>Điểm đến<input name="destination" placeholder="Bạn muốn đi đâu?" /></label>
-        <label>Nhận phòng<input name="checkin" type="date" /></label>
-        <label>Trả phòng<input name="checkout" type="date" /></label>
-        <button className="btn" type="submit">Tìm chỗ nghỉ</button>
-      </form>
-    </div></div></section>
-    <Page title="Những nơi được yêu thích">
-      <p className="section-lead">Chỗ nghỉ được chọn lọc cho chuyến đi tiếp theo của bạn.</p>
-      <StayGrid stays={data} loading={loading} error={error} />
-      <div className="center-action"><Link className="btn btn-outline" to="/search">Khám phá tất cả chỗ nghỉ</Link></div>
-    </Page>
+    </section>
+
+    <section className="editorial-section">
+      <div className="container">
+        <div className="section-header-row">
+          <h2>Chỗ nghỉ nổi bật</h2>
+          <Link className="text-link" to="/search">Xem tất cả</Link>
+        </div>
+        {loading && <p className="muted">Đang tải danh sách chỗ nghỉ...</p>}
+        {error && <Notice error={error} />}
+        {!loading && !error && spotlight && (
+          <Link className="spotlight-stay" to={`/stay/${spotlight._id}`}>
+            <div className="spotlight-media">
+              <img src={spotlight.image} alt={spotlight.name} />
+            </div>
+            <div className="spotlight-body">
+              <p className="spotlight-meta">{spotlight.place} · {spotlight.type} · ★ {ratingLabel(spotlight)}</p>
+              <h3>{spotlight.name}</h3>
+              <p className="spotlight-desc">{spotlight.features || spotlight.detail || `Không gian nghỉ dưỡng yên tĩnh tại ${spotlight.place}.`}</p>
+              <div className="spotlight-price">{money(spotlight.price)} <span>/ đêm</span></div>
+              <div><span className="btn btn-ink">Xem chỗ nghỉ</span></div>
+            </div>
+          </Link>
+        )}
+        {!loading && !error && gridStays.length > 0 && <StayGrid stays={gridStays} loading={false} error="" />}
+        {!loading && !error && !stays.length && <div className="empty-state">Chưa có chỗ nghỉ nào được mở đặt.</div>}
+      </div>
+    </section>
+
+    {destinations.length > 0 && (
+      <section className="destinations-band">
+        <div className="container">
+          <h2>Điểm đến phổ biến</h2>
+          <div className="destinations-list">
+            {destinations.map(([place, count]) => (
+              <Link className="destination-row" key={place} to={`/search?destination=${encodeURIComponent(place)}`}>
+                <strong>{place}</strong>
+                <span>{count} chỗ nghỉ</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+    )}
+
+    <section className="editorial-section">
+      <div className="container">
+        <div className="story-split">
+          <div className="story-media">
+            <img src="/images/editorial-coast.jpg" alt="Sân trong biệt thự ven biển Việt Nam buổi sáng" loading="lazy" />
+          </div>
+          <div className="story-copy">
+            <h2>Đặt phòng rõ ràng, nghỉ ngơi trọn vẹn</h2>
+            <p>Mọi lượt đặt trên Đi Trốn đều đồng bộ trực tiếp với lịch chủ nhà và tính giá tại máy chủ để tránh trùng lịch hay sai lệch chi phí.</p>
+            <div className="benefit-list">
+              <div className="benefit-item">
+                <strong>Lịch trống theo từng khung giờ</strong>
+                <span>Tự động chừa hai tiếng dọn phòng giữa hai lượt khách và loại trừ ngày chủ nhà đã khóa.</span>
+              </div>
+              <div className="benefit-item">
+                <strong>Giá gốc minh bạch</strong>
+                <span>Tổng tiền, phí dịch vụ và ưu đãi CHILL10 được xác nhận trực tiếp từ máy chủ trước khi tạo đơn.</span>
+              </div>
+              <div className="benefit-item">
+                <strong>Đánh giá từ kỳ nghỉ thực tế</strong>
+                <span>Chỉ khách đã hoàn thành lưu trú mới có thể viết nhận xét và cập nhật điểm trung bình của chỗ nghỉ.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </>;
 }
 
@@ -364,11 +505,21 @@ function SearchPage() {
   const [filters, setFilters] = useState({
     destination: params.get('destination') || '',
     type: params.get('type') || '',
-    minPrice: '',
-    maxPrice: '',
+    checkin: params.get('checkin') || '',
+    checkout: params.get('checkout') || '',
+    guests: params.get('guests') || '',
+    minPrice: params.get('minPrice') || '',
+    maxPrice: params.get('maxPrice') || '',
   });
   const [refresh, setRefresh] = useState(0);
   const state = useLoad(async () => (await api.getStays(filters)).stays, [refresh]);
+  const staySearchQuery = new URLSearchParams(
+    Object.entries({
+      checkin: filters.checkin,
+      checkout: filters.checkout,
+      guests: filters.guests ? `${filters.guests} khách` : '',
+    }).filter(([, value]) => value),
+  ).toString();
   function update(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -381,11 +532,14 @@ function SearchPage() {
     <form className="filter-panel" onSubmit={update}>
       <label>Điểm đến<input name="destination" value={filters.destination} onChange={event => setFilters({ ...filters, destination: event.target.value })} placeholder="Đà Lạt, Hội An…" /></label>
       <label>Loại hình<select name="type" value={filters.type} onChange={event => setFilters({ ...filters, type: event.target.value })}><option value="">Tất cả</option><option>Homestay</option><option>Villa</option><option>Căn hộ</option><option>Nhà gỗ</option></select></label>
-      <label>Giá từ<input name="minPrice" type="number" min="0" placeholder="0" /></label>
-      <label>Giá đến<input name="maxPrice" type="number" min="0" placeholder="Không giới hạn" /></label>
+      <label>Nhận phòng<input name="checkin" type="date" value={filters.checkin} onChange={event => setFilters({ ...filters, checkin: event.target.value })} /></label>
+      <label>Trả phòng<input name="checkout" type="date" value={filters.checkout} min={filters.checkin || undefined} onChange={event => setFilters({ ...filters, checkout: event.target.value })} /></label>
+      <label>Số khách<input name="guests" type="number" min="1" max="20" placeholder="Bất kỳ" value={filters.guests} onChange={event => setFilters({ ...filters, guests: event.target.value })} /></label>
+      <label>Giá từ<input name="minPrice" type="number" min="0" placeholder="0" value={filters.minPrice} onChange={event => setFilters({ ...filters, minPrice: event.target.value })} /></label>
+      <label>Giá đến<input name="maxPrice" type="number" min="0" placeholder="Không giới hạn" value={filters.maxPrice} onChange={event => setFilters({ ...filters, maxPrice: event.target.value })} /></label>
       <button className="btn" type="submit">Lọc kết quả</button>
     </form>
-    <StayGrid stays={state.data} loading={state.loading} error={state.error} />
+    <StayGrid stays={state.data} loading={state.loading} error={state.error} searchQuery={staySearchQuery} />
   </Page>;
 }
 
@@ -406,10 +560,13 @@ function CategoriesPage() {
 
 function StayPage() {
   const { id } = useParams();
-  const state = useLoad(() => api.getStay(id), [id]);
+  const user = useCurrentUser();
+  const [stayRefresh, setStayRefresh] = useState(0);
+  const state = useLoad(() => api.getStay(id), [id, stayRefresh]);
   const stay = state.data?.stay;
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const location = useLocation();
   const [coverImageIndex, setCoverImageIndex] = useState(0);
   const [arrival, setArrival] = useState(() => searchParams.get('arrival') || searchParams.get('checkin') || '');
   const [departure, setDeparture] = useState(() => searchParams.get('departure') || searchParams.get('checkout') || '');
@@ -433,10 +590,14 @@ function StayPage() {
       setFavorite(false);
     }
   }, [stay?._id]);
-  const maxGuests = Math.min(20, Math.max(1,
-    Number(stay?.maxGuests)
-      || Number((String(stay?.detail || '').match(/(\d+)\s*khách/i) || [])[1])
-      || 6));
+  const maxGuests = resolveMaxGuests(stay);
+  const isAdminViewer = user?.role === 'admin';
+  const isOwnStay = Boolean(user && stay?.ownerEmail && user.email?.toLowerCase() === stay.ownerEmail.toLowerCase() && !isAdminViewer);
+  useEffect(() => {
+    if (stay && location.hash === '#reviews') {
+      document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.hash, stay?._id]);
   useEffect(() => {
     const selectedCount = Number((guests.match(/\d+/) || [])[0]) || 1;
     if (selectedCount > maxGuests) setGuests(`${Math.min(maxGuests, 2)} khách`);
@@ -583,7 +744,7 @@ function StayPage() {
     <div className="stay-page-top">
       <Link className="text-link" to="/search">← Quay lại kết quả tìm kiếm</Link>
       <h1>{stay.name}</h1>
-      <p>★ {stay.rating || '5.0'} <span>·</span> 📍 {stay.place}{stay.detail ? ` · ${stay.detail}` : ''}</p>
+      <p>★ {ratingLabel(stay)} <span>·</span> 📍 {stay.place}{stay.detail ? ` · ${stay.detail}` : ''}</p>
     </div>
     <div className="stay-gallery">
       {featuredImages.map(({ image, index }, position) =>
@@ -595,8 +756,7 @@ function StayPage() {
       <section className="stay-detail-content">
         <div className="stay-detail-panel">
           <div className="stay-detail-panel-heading">
-            <div><h2>{stay.type || 'Chỗ nghỉ'} · Chủ nhà trên Đi Trốn</h2><p>{stay.detail || stay.place}</p></div>
-            {stay.badge && <span className="badge stay-detail-badge">{stay.badge}</span>}
+            <div><h2>{stay.type || 'Chỗ nghỉ'} · Chủ nhà trên Đi Trốn</h2><p>{[stay.detail || stay.place, stay.badge].filter(Boolean).join(' · ')}</p></div>
           </div>
           <p className="stay-description">{stay.features || `Không gian nghỉ dưỡng thoải mái tại ${stay.place || 'Việt Nam'}, phù hợp cho chuyến đi tiếp theo của bạn.`}</p>
           <div className="notice">✦ Đặt phòng trực tuyến · Xem lịch trống trước khi gửi yêu cầu</div>
@@ -609,14 +769,16 @@ function StayPage() {
             <h2>Gặp gỡ host của bạn</h2>
             <div className="host-summary-card">
               <span className="host-avatar">
-                {(stay.ownerName || stay.ownerEmail || 'H').trim().charAt(0).toUpperCase()}
+                {(stay.ownerName || stay.ownerEmail || 'Chủ nhà').trim().charAt(0).toUpperCase()}
               </span>
               <div>
                 <strong>{stay.ownerName || (stay.ownerEmail ? stay.ownerEmail.split('@')[0] : 'Chủ nhà')}</strong>
                 <div className="muted">
                   {[stay.badge || 'Host trên Đi Trốn', stay.place].filter(Boolean).join(' · ')}
                 </div>
-                {stay.ownerEmail && <div className="muted">Liên hệ: {stay.ownerEmail}</div>}
+                {user && stay.ownerEmail
+                  ? <div className="muted">Liên hệ: {stay.ownerEmail}</div>
+                  : <div className="muted">Đăng nhập để xem thông tin liên hệ chủ nhà.</div>}
               </div>
             </div>
             <p>
@@ -627,7 +789,7 @@ function StayPage() {
       </section>
       <aside className="booking-card stay-booking-card">
         <div className="stay-booking-price">{money(stay.price)} <small>/ đêm</small></div>
-        <div className="stay-booking-summary"><span>★ {stay.rating || '5.0'}</span>
+        <div className="stay-booking-summary"><span>★ {ratingLabel(stay)}</span>
           <button className="text-button favorite-button" type="button" onClick={toggleFavorite}>{favorite ? '♥ Đã lưu yêu thích' : '♡ Lưu yêu thích'}</button>
         </div>
         <form onSubmit={bookNow}>
@@ -654,24 +816,24 @@ function StayPage() {
               }} />
             <label className="stay-time-field">Giờ nhận phòng<select value={checkinTime} disabled={!arrival || ordersState.loading || Boolean(ordersState.error)}
               onChange={event => { setCheckinTime(event.target.value); setAvailabilityMessage('Chọn ngày và giờ để kiểm tra phòng trống.'); }}>
-              {checkinOptions.length ? checkinOptions.map(time => <option key={time}>{time}</option>) : <option value="">{arrival ? 'Không còn giờ nhận phòng' : 'Chọn ngày trước'}</option>}
+              {checkinOptions.length ? checkinOptions.map(time => <option key={time}>{time}</option>) : <option value="">{arrival ? 'Hết giờ trống' : 'Chọn ngày'}</option>}
             </select></label>
             <label className="stay-time-field">Giờ trả phòng<select value={checkoutTime} disabled={!departure || !checkoutOptions.length || ordersState.loading || Boolean(ordersState.error)}
               onChange={event => { setCheckoutTime(event.target.value); setAvailabilityMessage('Chọn ngày và giờ để kiểm tra phòng trống.'); }}>
-              {checkoutOptions.length ? checkoutOptions.map(time => <option key={time}>{time}</option>) : <option value="">{departure ? 'Không còn giờ trả phòng' : 'Chọn ngày trước'}</option>}
+              {checkoutOptions.length ? checkoutOptions.map(time => <option key={time}>{time}</option>) : <option value="">{departure ? 'Hết giờ trống' : 'Chọn ngày'}</option>}
             </select></label>
             <label className="guest-field">Số khách<select value={guests} onChange={event => setGuests(event.target.value)}>
               {Array.from({ length: maxGuests }, (_, index) => `${index + 1} khách`).map(option => <option key={option}>{option}</option>)}
             </select></label>
           </div>
-          <p className={`notice stay-availability ${availabilityMessage.startsWith('✓') ? 'success' : ''} ${availabilityMessage.startsWith('Không thể') ? 'error' : ''}`} role="status">{bookingError || availabilityMessage}</p>
-          <button className="btn full-width" type="submit" disabled={ordersState.loading || Boolean(ordersState.error)}>Kiểm tra &amp; đặt phòng</button>
-          <button className="btn btn-outline full-width stay-cart-button" type="button" onClick={addToCart} disabled={!arrival || !departure || !checkinOptions.length || !checkoutOptions.length || ordersState.loading || Boolean(ordersState.error)}>Thêm vào giỏ đặt phòng</button>
+          <p className={`notice stay-availability ${availabilityMessage.startsWith('✓') ? 'success' : ''} ${availabilityMessage.startsWith('Không thể') ? 'error' : ''}`} role="status">{bookingError || (isAdminViewer ? 'Tài khoản quản trị không dùng để đặt phòng. Vui lòng đăng nhập bằng tài khoản khách hàng.' : isOwnStay ? 'Đây là chỗ nghỉ của bạn, không thể tự đặt phòng.' : availabilityMessage)}</p>
+          <button className="btn full-width" type="submit" disabled={isAdminViewer || isOwnStay || ordersState.loading || Boolean(ordersState.error)}>Kiểm tra &amp; đặt phòng</button>
+          <button className="btn btn-outline full-width stay-cart-button" type="button" onClick={addToCart} disabled={isAdminViewer || isOwnStay || !arrival || !departure || !checkinOptions.length || !checkoutOptions.length || ordersState.loading || Boolean(ordersState.error)}>Thêm vào giỏ đặt phòng</button>
         </form>
         <p className="muted small">Chưa trừ tiền ngay · Bạn sẽ xem lại thông tin ở bước tiếp theo.</p>
       </aside>
     </div>
-    <StayReviews stay={stay} />
+    <div id="reviews"><StayReviews stay={stay} onChanged={() => setStayRefresh(value => value + 1)} /></div>
   </Page>;
 }
 
@@ -788,13 +950,16 @@ function BookingPage() {
           image: serverStay.image || item.image,
           price: Number(serverStay.price) || 0,
           ownerEmail: serverStay.ownerEmail || '',
-          maxGuests: serverStay.maxGuests || item.maxGuests,
+          maxGuests: resolveMaxGuests(serverStay),
         }
       : item;
     const nights = stayNights(schedules[index]?.checkin, schedules[index]?.checkout);
     const subtotal = Number(authoritativeItem.price || 0) * nights * Number(authoritativeItem.rooms || 1);
     return { item: authoritativeItem, index, schedule: schedules[index], nights, subtotal };
   });
+  const isAdminViewer = user?.role === 'admin';
+  const hasSelfBooking = stayRows.some(({ item }) =>
+    user && item.ownerEmail && user.email?.toLowerCase() === item.ownerEmail.toLowerCase() && !isAdminViewer);
   const subtotal = stayRows.reduce((total, row) => total + row.subtotal, 0);
   const serviceFee = stayRows.reduce((total, row) => total + row.nights * 50000, 0);
   const activeVoucher = AVAILABLE_VOUCHERS.find(voucher => voucher.code === coupon.trim().toUpperCase());
@@ -1011,6 +1176,8 @@ function BookingPage() {
   return <>
     <Page title="Xác nhận chuyến đi" className="booking-page">
       <p className="section-lead">Bước cuối cùng · Kiểm tra lịch lưu trú, thông tin khách và phương thức thanh toán.</p>
+      {isAdminViewer && <div className="notice error">Tài khoản quản trị không dùng để đặt phòng. Vui lòng đăng nhập bằng tài khoản khách hàng riêng.</div>}
+      {hasSelfBooking && <div className="notice error">Bạn không thể tự đặt chỗ nghỉ của chính mình. Vui lòng xóa khỏi giỏ hàng hoặc chọn chỗ nghỉ khác.</div>}
       {error && <Notice error={error} />}
       <div className="booking-checkout-layout">
         <form id="bookingForm" className="form-card booking-form legacy-booking-form" onSubmit={submit}>
@@ -1089,7 +1256,7 @@ function BookingPage() {
             <label className="payment-choice"><input type="radio" name="paymentMethod" value="Chuyển khoản ngân hàng" checked={paymentMethod === 'Chuyển khoản ngân hàng'} onChange={event => setPaymentMethod(event.target.value)} /> Chuyển khoản ngân hàng</label>
             <label className="payment-choice"><input type="radio" name="paymentMethod" value="Thanh toán khi nhận phòng (COD)" checked={paymentMethod === 'Thanh toán khi nhận phòng (COD)'} onChange={event => setPaymentMethod(event.target.value)} /> Thanh toán khi nhận phòng (COD)</label>
             <label className="payment-choice"><input type="radio" name="paymentMethod" value="Thanh toán sandbox" checked={paymentMethod === 'Thanh toán sandbox'} onChange={event => setPaymentMethod(event.target.value)} /> Thẻ thanh toán sandbox <span>· giao dịch giả lập</span></label>
-            <p className="muted small">Nếu chọn chuyển khoản, mã QR sẽ xuất hiện sau khi xác nhận đặt phòng. Thanh toán cần được đối soát thủ công.</p>
+            <p className="muted small">Chuyển khoản và COD tạo đơn ở trạng thái Chờ xác nhận để chủ nhà duyệt. Thẻ sandbox mô phỏng thanh toán thành công ngay (Đã xác nhận).</p>
           </section>
           <section className="legacy-booking-section">
             <h2>Mã ưu đãi</h2>
@@ -1105,7 +1272,7 @@ function BookingPage() {
           <div className="summary-line"><span>Phí dịch vụ</span><span>{money(serviceFee)}</span></div>
           {couponApplied && <div className="summary-line discount-summary"><span>Mã {activeVoucher?.code}</span><span>−{money(discount)}</span></div>}
           <div className="summary-line total"><span>Tổng cộng</span><strong>{money(total)}</strong></div>
-          <button className="btn full-width" type="submit" form="bookingForm" disabled={isSubmitting || ordersState.loading}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Xác nhận đặt phòng'}</button>
+          <button className="btn full-width" type="submit" form="bookingForm" disabled={isAdminViewer || hasSelfBooking || isSubmitting || ordersState.loading}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Xác nhận đặt phòng'}</button>
           <p className="muted small">Bằng việc đặt chỗ, bạn đồng ý với chính sách lưu trú của chủ nhà.</p>
         </aside>
       </div>
@@ -1131,7 +1298,7 @@ function BookingPage() {
     </section></div>}
     {showConfirmation && <div className="booking-modal-backdrop"><section className="booking-confirmation-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmationTitle">
       <div className="booking-confirmation-icon" aria-hidden="true">✓</div>
-      <h2 id="confirmationTitle">{confirmation?.paymentNote ? 'Đã ghi nhận yêu cầu đặt phòng' : 'Đặt phòng thành công!'}</h2>
+      <h2 id="confirmationTitle">{confirmation?.paymentNote ? 'Đã ghi nhận yêu cầu đặt phòng' : paymentMethod === 'Thanh toán khi nhận phòng (COD)' ? 'Đã gửi yêu cầu đặt phòng!' : 'Đặt phòng thành công!'}</h2>
       {confirmation?.orderCodes.map(code => <p key={code}>Mã đơn <strong>{code}</strong></p>)}
       {confirmation?.paymentNote && <p className="confirmation-payment-note">{confirmation.paymentNote}</p>}
       <div className="booking-confirmation-actions">
@@ -1330,7 +1497,7 @@ function AccountPage() {
           email: form.get('email'), password: form.get('password'),
         };
         result = mode === 'register'
-          ? await api.register({ ...payload, name: form.get('name'), phone: form.get('phone'), role: form.get('role') })
+          ? await api.register({ ...payload, name: form.get('name'), phone: form.get('phone') })
           : await api.login(payload);
         localStorage.setItem('odauToken', result.token);
         localStorage.setItem('odauUser', JSON.stringify(result.user));
@@ -1381,7 +1548,7 @@ function AccountPage() {
           <div className="account-identity">
             <h2>{name || 'Chưa cập nhật'}</h2>
             <p>{user.email}</p>
-            <span className="account-role-badge">{roleLabel}</span>
+            <span className="account-role-label">{roleLabel}</span>
           </div>
         </section>
         <div className="account-main-column">
@@ -1419,9 +1586,9 @@ function AccountPage() {
     <form className={`form-card account-card${mode === 'profile' ? ' account-edit-card' : ''}`} onSubmit={submit}>
       <Notice error={error}>{notice && <div className="notice success">{notice}</div>}</Notice>
       {(mode === 'register' || mode === 'profile') && <label>Họ và tên<input name="name" required defaultValue={user?.name || ''} /></label>}
-      {mode !== 'profile' && <><label>Email<input name="email" type="email" required /></label><label>Mật khẩu<input name="password" type="password" minLength="6" required /></label></>}
+      {mode !== 'profile' && <><label>Email<input name="email" type="email" required /></label><label>Mật khẩu<input name="password" type="password" minLength={mode === 'register' ? 8 : undefined} placeholder={mode === 'register' ? 'Tối thiểu 8 ký tự' : ''} required /></label></>}
       {(mode === 'register' || mode === 'profile') && <label>Số điện thoại<input name="phone" defaultValue={user?.phone || ''} /></label>}
-      {mode === 'register' && <label>Tôi là<select name="role"><option value="guest">Khách hàng</option><option value="owner">Chủ nhà</option></select></label>}
+      {mode === 'register' && <p className="muted small">Tài khoản mới mặc định là Khách hàng. Muốn đăng chỗ nghỉ, liên hệ Quản trị viên để cấp quyền Chủ nhà.</p>}
       <button className="btn full-width" type="submit">{mode === 'register' ? 'Đăng ký' : mode === 'profile' ? 'Lưu thay đổi' : 'Đăng nhập'}</button>
       <p className="form-switch">{mode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} <button type="button" className="text-button" onClick={() => { setError(''); setMode(mode === 'register' ? 'login' : 'register'); }}> {mode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}</button></p>
       {mode === 'profile' && <button className="text-button" type="button" onClick={() => setMode('login')}>Quay lại</button>}
@@ -1439,12 +1606,7 @@ function OrdersPage() {
   const staysState = useLoad(async () => (await api.getStays()).stays, []);
   const todayKey = localDateKey(new Date());
   const orders = state.data || [];
-  const statusLabels = {
-    pending: 'Chờ xác nhận',
-    confirmed: 'Đã xác nhận',
-    cancelled: 'Đã hủy',
-    completed: 'Đã hoàn thành',
-  };
+  const statusLabels = ORDER_STATUS_LABELS;
   const filters = [
     { id: 'all', label: 'Tất cả' },
     { id: 'upcoming', label: 'Sắp tới' },
@@ -1479,7 +1641,8 @@ function OrdersPage() {
   };
   async function cancelOrder(order) {
     const label = order.orderCode || order.stayName || order._id;
-    if (!window.confirm(`Bạn có chắc muốn hủy đơn ${label}?`)) return;
+    const refundNote = order.paymentStatus === 'paid' ? '\nĐơn đã thanh toán sẽ chuyển sang trạng thái Chờ hoàn tiền.' : '';
+    if (!window.confirm(`Bạn có chắc muốn hủy đơn ${label}?${refundNote}`)) return;
     try { await api.updateOrder(order._id, 'cancelled'); setRefresh(value => value + 1); }
     catch (error) { window.alert(error.message); }
   }
@@ -1507,14 +1670,17 @@ function OrdersPage() {
     {!state.loading && user && orders.length > 0 && !visibleOrders.length && <div className="empty-state">Không có đơn trong mục này.</div>}
     <div className="order-list">{visibleOrders.map(order => {
       const stay = orderStayDetails(order);
+      const stayId = stay.stayId || stay._id || order.stayId;
       const cancelled = ['cancelled', 'Đã hủy'].includes(order.status);
-      const canCancel = !cancelled && !['completed', 'Đã hoàn thành'].includes(order.status)
-        && (order.checkout || order.departure || '') >= todayKey;
+      const completed = ['completed', 'Đã hoàn thành'].includes(order.status);
+      const checkinAt = bookingMinutes(order.checkin || order.arrival || '', order.checkinTime || '14:00');
+      const canCancel = !cancelled && !completed && (!Number.isFinite(checkinAt) || nowVietnamMinutes() < checkinAt);
       const statusLabel = statusLabels[order.status] || order.status;
+      const payStatusLabel = PAYMENT_STATUS_LABELS[order.paymentStatus] || '';
       return <article className="order-card customer-order-card" key={order._id}>
         {stay.image ? <img className="order-stay-image" src={stay.image} alt={stay.name || order.stayName} /> : <div className="order-stay-image order-stay-placeholder">Đi Trốn</div>}
         <div className="order-card-main">
-          <p className="eyebrow">{order.orderCode || order._id}</p>
+          <p className="order-code">{order.orderCode || order._id}</p>
           <h2>{order.stayName}</h2>
           <p>Đặt lúc {formattedDateTime(order.createdAt)}</p>
           <p>{stay.place || 'Địa điểm chưa lưu'} · {order.checkin || order.arrival} → {order.checkout || order.departure} · {order.nights || 1} đêm</p>
@@ -1522,8 +1688,10 @@ function OrdersPage() {
         </div>
         <div className="order-meta">
           <strong>{money(order.total)}</strong><span className={`status status-${order.status}`}>{statusLabel}</span>
+          {payStatusLabel && <small className="muted">{payStatusLabel}</small>}
           <div className="order-actions">
             <button className="text-button" type="button" onClick={() => setSelectedOrder(order)}>Chi tiết</button>
+            {completed && stayId && <Link className="text-button" to={`/stay/${stayId}#reviews`}>Đánh giá</Link>}
             {canCancel && <button className="text-button danger-text" type="button" onClick={() => cancelOrder(order)}>Hủy đơn</button>}
           </div>
         </div>
@@ -1534,19 +1702,14 @@ function OrdersPage() {
       const stayId = stay.stayId || stay._id || selectedOrder.stayId;
       const orderCode = selectedOrder.orderCode || selectedOrder._id;
       const hostContact = [stay.ownerName, selectedOrder.ownerEmail || stay.ownerEmail].filter(Boolean).join(' · ');
-      const paymentStatus = {
-        unpaid: 'Chưa thanh toán',
-        reported_pending_verification: 'Chờ đối soát',
-        paid: 'Đã thanh toán',
-        not_required: 'Không yêu cầu thanh toán trước',
-      }[selectedOrder.paymentStatus] || selectedOrder.paymentStatus || 'Chưa cập nhật';
+      const paymentStatus = PAYMENT_STATUS_LABELS[selectedOrder.paymentStatus] || selectedOrder.paymentStatus || 'Chưa cập nhật';
       return <div className="booking-modal-backdrop" onClick={event => {
         if (event.target === event.currentTarget) setSelectedOrder(null);
       }}>
         <section className="booking-confirmation-dialog order-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="orderDetailTitle">
           <button className="order-detail-close" type="button" aria-label="Đóng chi tiết đơn" onClick={() => setSelectedOrder(null)}>×</button>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <p className="eyebrow" style={{ margin: 0 }}>{orderCode}</p>
+            <p className="order-code" style={{ margin: 0 }}>{orderCode}</p>
             <button className="text-button" type="button" onClick={() => copyOrderCode(orderCode)}>
               {copiedCode ? '✓ Đã sao chép' : 'Sao chép mã'}
             </button>
@@ -1751,7 +1914,22 @@ function OwnerPage() {
     setStayImages(current => current.filter((_, imageIndex) => imageIndex !== index));
     setMainImageIndex(current => current === index ? 0 : current > index ? current - 1 : current);
   }
+  async function markRefunded(order) {
+    const label = order.orderCode || order._id;
+    if (!window.confirm(`Xác nhận đã hoàn tiền xong cho đơn ${label}?`)) return;
+    setError('');
+    try { await api.markOrderRefunded(order._id); setRefresh(value => value + 1); }
+    catch (requestError) { setError(requestError.message); }
+  }
   async function changeStatus(order, status) {
+    const label = order.orderCode || order._id;
+    if (status === 'cancelled') {
+      const refundNote = order.paymentStatus === 'paid' ? '\nĐơn đã thanh toán sẽ chuyển sang Chờ hoàn tiền.' : '';
+      if (!window.confirm(`Hủy/từ chối đơn ${label}?${refundNote}`)) return;
+    } else if (status === 'completed') {
+      if (!window.confirm(`Xác nhận khách đã hoàn thành kỳ nghỉ cho đơn ${label}? Sau bước này khách có thể viết đánh giá.`)) return;
+    }
+    setError('');
     try { await api.updateOrder(order._id, status); setRefresh(value => value + 1); }
     catch (requestError) { setError(requestError.message); }
   }
@@ -1908,10 +2086,16 @@ function OwnerPage() {
             <td>{order.stayName || order.stay}</td>
             <td>{order.checkin || order.arrival} → {order.checkout || order.departure}<small>{order.nights || 1} đêm</small></td>
             <td><strong>{money(order.total)}</strong><small>Thực nhận: {money(Number(order.total || 0) * 0.9)}</small></td>
-            <td><span className="status">{order.status}</span></td><td>{order.paymentMethod || order.payment || '—'}</td>
+            <td><span className={`status status-${order.status}`}>{ORDER_STATUS_LABELS[order.status] || order.status}</span></td>
+            <td>{order.paymentMethod || order.payment || '—'}<small className="muted">{PAYMENT_STATUS_LABELS[order.paymentStatus] || ''}</small></td>
             <td>{['pending', 'Chờ xác nhận'].includes(order.status) ? <div className="owner-row-actions">
               <button className="text-button" type="button" onClick={() => changeStatus(order, 'confirmed')}>Xác nhận</button>
               <button className="text-button danger-text" type="button" onClick={() => changeStatus(order, 'cancelled')}>Từ chối</button>
+            </div> : order.status === 'confirmed' ? <div className="owner-row-actions">
+              <button className="text-button" type="button" onClick={() => changeStatus(order, 'completed')}>Hoàn thành</button>
+              <button className="text-button danger-text" type="button" onClick={() => changeStatus(order, 'cancelled')}>Hủy đơn</button>
+            </div> : order.status === 'cancelled' && order.paymentStatus === 'refund_pending' ? <div className="owner-row-actions">
+              <button className="text-button" type="button" onClick={() => markRefunded(order)}>Đã hoàn tiền</button>
             </div> : '—'}</td>
           </tr>)}
           {!ownerOrders.length && <tr><td colSpan="8" className="owner-empty-cell">Chưa có đơn đặt phòng nào.</td></tr>}
@@ -1972,19 +2156,25 @@ function AdminPage() {
   const user = useCurrentUser();
   const isAdmin = user?.role === 'admin';
   const [refresh, setRefresh] = useState(0);
+  const [auditRefresh, setAuditRefresh] = useState(0);
   const [logSeverity, setLogSeverity] = useState('ALL');
   const [logQuery, setLogQuery] = useState('');
+  const [debouncedLogQuery, setDebouncedLogQuery] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedLogQuery(logQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [logQuery]);
   const stays = useLoad(async () => isAdmin ? (await api.getStays({ includeHidden: 'true' })).stays : [], [isAdmin, refresh]);
   const categories = useLoad(async () => isAdmin ? (await api.getCategories()).categories : [], [isAdmin, refresh]);
   const users = useLoad(async () => isAdmin ? (await api.getUsers()).users : [], [isAdmin, refresh]);
   const orders = useLoad(async () => isAdmin ? (await api.getOrders()).orders : [], [isAdmin, refresh]);
   const auditLogs = useLoad(
     async () => isAdmin
-      ? (await api.getAuditLogs({ severity: logSeverity, q: logQuery, limit: 80 })).logs
+      ? (await api.getAuditLogs({ severity: logSeverity, q: debouncedLogQuery, limit: 80 })).logs
       : [],
-    [isAdmin, logSeverity, logQuery, refresh],
+    [isAdmin, logSeverity, debouncedLogQuery, refresh, auditRefresh],
   );
   async function removeStay(id) {
     if (!window.confirm('Xóa chỗ nghỉ này?')) return;
@@ -2000,6 +2190,38 @@ function AdminPage() {
     const form = new FormData(event.currentTarget);
     try { await api.createCategory({ name: form.get('name'), icon: form.get('icon') }); event.currentTarget.reset(); setRefresh(value => value + 1); }
     catch (e) { setError(e.message); }
+  }
+  async function createAccount(event) {
+    event.preventDefault(); setError(''); setNotice('');
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    try {
+      const res = await api.createUser({
+        name: String(form.get('name') || '').trim(),
+        email: String(form.get('email') || '').trim(),
+        phone: String(form.get('phone') || '').trim(),
+        password: String(form.get('password') || ''),
+        role: String(form.get('role') || 'guest'),
+      });
+      formElement.reset();
+      setNotice(res.message);
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+  async function toggleRole(targetUser) {
+    const nextRole = targetUser.role === 'owner' ? 'guest' : 'owner';
+    const label = nextRole === 'owner' ? `cấp quyền Chủ nhà cho ${targetUser.email}` : `hạ ${targetUser.email} về Khách hàng`;
+    if (!window.confirm(`Bạn có chắc muốn ${label}?`)) return;
+    setError(''); setNotice('');
+    try {
+      const res = await api.updateUserRole(targetUser._id, nextRole);
+      setNotice(res.message);
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    }
   }
   async function toggleLock(targetUser) {
     const nextLocked = !targetUser.isLocked;
@@ -2026,7 +2248,7 @@ function AdminPage() {
       link.click();
       URL.revokeObjectURL(url);
       setNotice('Đã xuất file nhật ký bảo mật (.jsonl).');
-      setRefresh(value => value + 1);
+      setAuditRefresh(value => value + 1);
     } catch (e) {
       setError(e.message);
     }
@@ -2041,15 +2263,31 @@ function AdminPage() {
     </section>
     <section className="management-section">
       <h2>Quản lý tài khoản &amp; Cô lập sự cố ({users.data?.length || 0})</h2>
+      <form className="inline-form" style={{ marginBottom: 12 }} onSubmit={createAccount}>
+        <input name="name" minLength="2" maxLength="80" required placeholder="Họ tên" />
+        <input name="email" type="email" required placeholder="Email" />
+        <input name="phone" maxLength="20" placeholder="Số điện thoại" />
+        <input name="password" type="password" minLength="8" maxLength="128" required placeholder="Mật khẩu tạm (≥8 ký tự)" />
+        <select name="role" aria-label="Vai trò tài khoản" defaultValue="owner">
+          <option value="owner">Chủ nhà</option>
+          <option value="guest">Khách hàng</option>
+        </select>
+        <button className="btn" type="submit">Tạo tài khoản</button>
+      </form>
       <div className="admin-list">{(users.data || []).map(account => <div className="admin-row" key={account._id}>
         <span>
           <strong>{account.name}</strong> · {account.email} ({account.role})
           <span className={account.isLocked ? 'user-locked-badge' : 'user-active-badge'}>{account.isLocked ? 'Đã khóa' : 'Hoạt động'}</span>
         </span>
         {String(account._id) !== String(user._id) ? (
-          <button type="button" className={`text-button ${account.isLocked ? '' : 'danger-text'}`} onClick={() => toggleLock(account)}>
-            {account.isLocked ? 'Mở khóa' : 'Khóa tài khoản'}
-          </button>
+          <div className="owner-row-actions">
+            {account.role !== 'admin' && <button type="button" className="text-button" onClick={() => toggleRole(account)}>
+              {account.role === 'owner' ? 'Hạ về Khách' : 'Cấp Chủ nhà'}
+            </button>}
+            <button type="button" className={`text-button ${account.isLocked ? '' : 'danger-text'}`} onClick={() => toggleLock(account)}>
+              {account.isLocked ? 'Mở khóa' : 'Khóa tài khoản'}
+            </button>
+          </div>
         ) : <span className="muted small">Đang đăng nhập</span>}
       </div>)}</div>
     </section>
@@ -2063,7 +2301,7 @@ function AdminPage() {
           <option value="CRITICAL">CRITICAL</option>
         </select>
         <input aria-label="Tìm trong nhật ký" placeholder="Tìm theo sự kiện, email, IP, đường dẫn…" value={logQuery} onChange={event => setLogQuery(event.target.value)} />
-        <button type="button" className="btn btn-outline" onClick={() => setRefresh(value => value + 1)}>Làm mới</button>
+        <button type="button" className="btn btn-outline" onClick={() => setAuditRefresh(value => value + 1)}>Làm mới</button>
         <button type="button" className="btn" onClick={exportLogs}>Xuất log (.jsonl)</button>
       </div>
       {auditLogs.error && <Notice error={auditLogs.error} />}

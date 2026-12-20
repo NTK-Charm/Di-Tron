@@ -56,6 +56,8 @@ export const api = {
   createOrder: order => request('/orders', { method: 'POST', body: JSON.stringify(order) }),
   updateOrder: (id, status) =>
     request(`/orders/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) }),
+  markOrderRefunded: id =>
+    request(`/orders/${encodeURIComponent(id)}/refund`, { method: 'PUT' }),
   deleteOrder: id => request(`/orders/${id}`, { method: 'DELETE' }),
   login: credentials => request('/auth/login', {
     method: 'POST',
@@ -71,9 +73,17 @@ export const api = {
   }),
   logoutAll: () => request('/auth/logout-all', { method: 'POST' }),
   getUsers: () => request('/auth/users', { cache: 'no-store' }),
+  createUser: user => request('/auth/users', {
+    method: 'POST',
+    body: JSON.stringify(user),
+  }),
   toggleUserLock: (id, isLocked, reason = '') => request(`/auth/users/${encodeURIComponent(id)}/lock`, {
     method: 'PUT',
     body: JSON.stringify({ isLocked, reason }),
+  }),
+  updateUserRole: (id, role) => request(`/auth/users/${encodeURIComponent(id)}/role`, {
+    method: 'PUT',
+    body: JSON.stringify({ role }),
   }),
   getAuditLogs: (params = {}) => {
     const query = new URLSearchParams(

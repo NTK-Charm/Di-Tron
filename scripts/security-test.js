@@ -128,8 +128,27 @@ async function main() {
     assert.ok(res.headers.get('x-request-id'), 'Thiếu header X-Request-Id');
   });
 
-  // 2. Chặn leo thang quyền admin khi đăng ký
-  await runCase('2. Chặn tự đăng ký role="admin" (Privilege Escalation)', async () => {
+  // 2. Chặn tự đăng ký admin/owner & chính sách mật khẩu yếu
+  await runCase('2. Chặn tự đăng ký role="admin"/"owner" & chặn mật khẩu yếu', async () => {
+    const weakShort = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      body: { name: 'Weak Short', email: 'weak1@ditron.test', password: '123456' },
+    });
+    assert.strictEqual(weakShort.status, 400, `Mật khẩu < 8 ký tự phải 400, nhận ${weakShort.status}`);
+
+    const weakCommon = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      body: { name: 'Weak Common', email: 'weak2@ditron.test', password: 'password123' },
+    });
+    assert.strictEqual(weakCommon.status, 400, `Mật khẩu phổ biến phải 400, nhận ${weakCommon.status}`);
+
+    const ownerTry = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      body: { name: 'Owner Try', email: 'ownertry@ditron.test', password: 'StrongPass123!', role: 'owner' },
+    });
+    assert.strictEqual(ownerTry.status, 201, `Kỳ vọng 201, nhận ${ownerTry.status}: ${ownerTry.raw}`);
+    assert.strictEqual(ownerTry.data.user.role, 'guest', 'Tự đăng ký role owner phải bị hạ về guest!');
+
     const res = await apiFetch('/api/auth/register', {
       method: 'POST',
       body: {
@@ -196,13 +215,21 @@ async function main() {
     assert.strictEqual(adminMe.data.user.name, 'Quản trị hệ thống', 'Tên admin bị sửa bởi IDOR!');
   });
 
-  // 6. Endpoint lịch trống công khai không lộ PII
-  await runCase('6. GET /api/stays/:id/availability không rò rỉ PII khách hàng', async () => {
+  // 6. Endpoint lịch trống & chi tiết phòng công khai không lộ PII
+  await runCase('6. Availability & GET /api/stays công khai không rò rỉ PII', async () => {
     const res = await apiFetch('/api/stays/stay_01/availability');
     assert.strictEqual(res.status, 200);
     assert.ok(Array.isArray(res.data.blockedDates));
     assert.ok(Array.isArray(res.data.bookedSlots));
     assert.ok(!res.raw.includes('guestEmail') && !res.raw.includes('phone') && !res.raw.includes('guestName'));
+
+    const anonStay = await apiFetch('/api/stays/stay_01');
+    assert.strictEqual(anonStay.status, 200);
+    assert.strictEqual(anonStay.data.stay.ownerEmail, undefined, 'Không được lộ ownerEmail cho người chưa đăng nhập!');
+
+    const anonList = await apiFetch('/api/stays');
+    assert.strictEqual(anonList.status, 200);
+    assert.ok(anonList.data.stays.every((s) => s.ownerEmail === undefined), 'Danh sách công khai không được lộ ownerEmail!');
   });
 
   // 7. Chống Regex Injection, NoSQL Injection, Prototype Pollution & Mass Assignment
@@ -348,7 +375,7 @@ async function main() {
     });
     assert.strictEqual(denied.status, 403, `Đơn chưa hoàn thành phải bị chặn 403, nhận ${denied.status}`);
 
-    // Tạo đơn hợp lệ -> chủ nhà đánh dấu completed -> bắn 2 request tạo review song song
+    // Tạo đơn hợp lệ (COD -> pending) -> chủ nhà xác nhận -> hoàn thành -> bắn 2 request tạo review song song
     const freshOrder = await apiFetch('/api/orders', {
       method: 'POST',
       token: guestToken,
@@ -358,10 +385,21 @@ async function main() {
         phone: '0912345678',
         checkin: futureDate(40),
         checkout: futureDate(42),
+        guests: '2 khách',
         paymentMethod: 'Thanh toán khi nhận phòng (COD)',
       },
     });
     assert.strictEqual(freshOrder.status, 201, `Tạo đơn review thất bại: ${freshOrder.raw}`);
+    assert.strictEqual(freshOrder.data.order.status, 'pending', 'COD phải bắt đầu ở trạng thái pending');
+    assert.strictEqual(freshOrder.data.order.paymentStatus, 'unpaid');
+
+    const confirmRes = await apiFetch(`/api/orders/${freshOrder.data.order._id}/status`, {
+      method: 'PUT',
+      token: ownerToken,
+      body: { status: 'confirmed' },
+    });
+    assert.strictEqual(confirmRes.status, 200, `Xác nhận đơn thất bại: ${confirmRes.raw}`);
+    assert.strictEqual(confirmRes.data.order.paymentStatus, 'unpaid', 'COD confirmed vẫn chưa thu tiền');
 
     const completeRes = await apiFetch(`/api/orders/${freshOrder.data.order._id}/status`, {
       method: 'PUT',
@@ -369,6 +407,7 @@ async function main() {
       body: { status: 'completed' },
     });
     assert.strictEqual(completeRes.status, 200);
+    assert.strictEqual(completeRes.data.order.paymentStatus, 'paid', 'COD completed phải chuyển sang paid');
 
     const reviewPayload = {
       stayId: 'stay_01',
@@ -383,6 +422,11 @@ async function main() {
     const revStatuses = [revA.status, revB.status].sort((a, b) => a - b);
     assert.deepStrictEqual(revStatuses, [201, 409], `Chống trùng review race condition: nhận ${JSON.stringify(revStatuses)}`);
     const reviewId = (revA.status === 201 ? revA.data.review : revB.data.review)._id;
+
+    // Kiểm tra điểm rating tự đồng bộ từ review
+    const stayAfterCreate = await apiFetch('/api/stays/stay_01');
+    assert.strictEqual(stayAfterCreate.data.stay.rating, 5);
+    assert.strictEqual(stayAfterCreate.data.stay.reviewCount, 1);
 
     // Người khác không được sửa/xóa đánh giá
     const stealEdit = await apiFetch(`/api/reviews/${reviewId}`, {
@@ -405,16 +449,188 @@ async function main() {
       body: { rating: 4, comment: 'Cập nhật lại trải nghiệm sau kỳ nghỉ rất dễ chịu.' },
     });
     assert.strictEqual(ownerEdit.status, 200);
+    const stayAfterEdit = await apiFetch('/api/stays/stay_01');
+    assert.strictEqual(stayAfterEdit.data.stay.rating, 4);
 
     const adminDelete = await apiFetch(`/api/reviews/${reviewId}`, {
       method: 'DELETE',
       token: adminToken,
     });
     assert.strictEqual(adminDelete.status, 200);
+    const stayAfterDelete = await apiFetch('/api/stays/stay_01');
+    assert.strictEqual(stayAfterDelete.data.stay.rating, 0);
+    assert.strictEqual(stayAfterDelete.data.stay.reviewCount, 0);
   });
 
-  // 14. Ứng cứu sự cố: Admin khóa tài khoản + User đăng xuất mọi thiết bị
-  await runCase('14. Ứng cứu sự cố: Khóa tài khoản & Thu hồi phiên tức thì (kể cả /api/reviews)', async () => {
+  // 14. Kiểm tra chuẩn nghiệp vụ đặt phòng & tìm kiếm
+  await runCase('14. Nghiệp vụ: chặn admin đặt, tự đặt, maxGuests/rooms, refund, xóa cứng & khóa đè lịch', async () => {
+    // Admin không được tự đặt phòng (NIST SP 800-53 Rev. 5 AC-5 / AC-6(2))
+    const adminBook = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: adminToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Admin',
+        phone: '0901234567',
+        checkin: futureDate(60),
+        checkout: futureDate(62),
+        guests: '2 khách',
+      },
+    });
+    assert.strictEqual(adminBook.status, 403, `Admin đặt phòng phải bị chặn 403, nhận ${adminBook.status}`);
+
+    // Chủ nhà không được tự đặt phòng của mình (stay_01 thuộc host@ditron.vn)
+    const selfBook = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: ownerToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Chủ nhà',
+        phone: '0987654321',
+        checkin: futureDate(60),
+        checkout: futureDate(62),
+        guests: '2 khách',
+      },
+    });
+    assert.strictEqual(selfBook.status, 400, `Tự đặt phòng mình phải bị chặn 400, nhận ${selfBook.status}`);
+
+    // Vượt sức chứa maxGuests (stay_01: 4 khách)
+    const overCapacity = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Minh Anh',
+        phone: '0912345678',
+        checkin: futureDate(60),
+        checkout: futureDate(62),
+        guests: '8 khách',
+      },
+    });
+    assert.strictEqual(overCapacity.status, 400, `Vượt sức chứa phải 400, nhận ${overCapacity.status}`);
+
+    // Vượt số đơn vị phòng (rooms > 1)
+    const overRooms = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Minh Anh',
+        phone: '0912345678',
+        checkin: futureDate(60),
+        checkout: futureDate(62),
+        rooms: 5,
+      },
+    });
+    assert.strictEqual(overRooms.status, 400, `rooms > 1 phải 400, nhận ${overRooms.status}`);
+
+    // Phương thức thanh toán không hợp lệ
+    const badPay = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Minh Anh',
+        phone: '0912345678',
+        checkin: futureDate(60),
+        checkout: futureDate(62),
+        paymentMethod: 'Momo_gia_mao',
+      },
+    });
+    assert.strictEqual(badPay.status, 400, `paymentMethod lạ phải 400, nhận ${badPay.status}`);
+
+    // Sandbox paid -> hủy đơn phải chuyển paymentStatus = refund_pending
+    const paidOrder = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: guestToken,
+      body: {
+        stayId: 'stay_01',
+        guestName: 'Minh Anh',
+        phone: '0912345678',
+        checkin: futureDate(60),
+        checkout: futureDate(62),
+        guests: '2 khách',
+        paymentMethod: 'Thanh toán sandbox',
+      },
+    });
+    assert.strictEqual(paidOrder.status, 201);
+    assert.strictEqual(paidOrder.data.order.status, 'confirmed');
+    assert.strictEqual(paidOrder.data.order.paymentStatus, 'paid');
+
+    // GET /api/stays lọc đúng ngày đã đặt (stay_01 phải bị loại) và lọc guests=6 (stay_01 max 4 phải bị loại)
+    const availSearch = await apiFetch(`/api/stays?checkin=${futureDate(60)}&checkout=${futureDate(62)}`);
+    assert.strictEqual(availSearch.status, 200);
+    assert.ok(!availSearch.data.stays.some((s) => String(s._id) === 'stay_01'), 'Phòng đã kín lịch vẫn hiện trong kết quả tìm kiếm!');
+
+    const guestFilterSearch = await apiFetch('/api/stays?guests=6');
+    assert.strictEqual(guestFilterSearch.status, 200);
+    assert.ok(!guestFilterSearch.data.stays.some((s) => String(s._id) === 'stay_01'), 'stay_01 (4 khách) không nên hiện khi tìm 6 khách!');
+
+    // Chặn khóa ngày ảo & khóa đè lên đơn đang hoạt động
+    const fakeDate = await apiFetch('/api/stays/stay_01', {
+      method: 'PUT',
+      token: ownerToken,
+      body: { blockedDates: ['2026-02-31'] },
+    });
+    assert.strictEqual(fakeDate.status, 400, `Ngày ảo 2026-02-31 phải bị chặn 400, nhận ${fakeDate.status}`);
+
+    const conflictBlock = await apiFetch('/api/stays/stay_01', {
+      method: 'PUT',
+      token: ownerToken,
+      body: { blockedDates: [futureDate(60)] },
+    });
+    assert.strictEqual(conflictBlock.status, 409, `Khóa đè lên đơn đang hoạt động phải 409, nhận ${conflictBlock.status}`);
+
+    const badMaxGuests = await apiFetch('/api/stays/stay_01', {
+      method: 'PUT',
+      token: ownerToken,
+      body: { maxGuests: 99 },
+    });
+    assert.strictEqual(badMaxGuests.status, 400, `maxGuests=99 phải 400, nhận ${badMaxGuests.status}`);
+
+    // Chặn xóa cứng đơn hàng, chỗ nghỉ còn đơn hoạt động và danh mục đang được dùng
+    const hardDeleteOrder = await apiFetch(`/api/orders/${paidOrder.data.order._id}`, {
+      method: 'DELETE',
+      token: adminToken,
+    });
+    assert.strictEqual(hardDeleteOrder.status, 405, `Xóa cứng đơn hàng phải 405, nhận ${hardDeleteOrder.status}`);
+
+    const deleteActiveStay = await apiFetch('/api/stays/stay_01', {
+      method: 'DELETE',
+      token: ownerToken,
+    });
+    assert.strictEqual(deleteActiveStay.status, 409, `Xóa phòng đang có đơn hoạt động phải 409, nhận ${deleteActiveStay.status}`);
+
+    const catsRes = await apiFetch('/api/categories');
+    const homestayCat = catsRes.data.categories.find((c) => c.name === 'Homestay');
+    assert.ok(homestayCat, 'Không tìm thấy danh mục Homestay');
+    const deleteUsedCat = await apiFetch(`/api/categories/${homestayCat._id}`, {
+      method: 'DELETE',
+      token: adminToken,
+    });
+    assert.strictEqual(deleteUsedCat.status, 409, `Xóa danh mục đang dùng phải 409, nhận ${deleteUsedCat.status}`);
+
+    const cancelPaid = await apiFetch(`/api/orders/${paidOrder.data.order._id}/status`, {
+      method: 'PUT',
+      token: guestToken,
+      body: { status: 'cancelled' },
+    });
+    assert.strictEqual(cancelPaid.status, 200);
+    assert.strictEqual(cancelPaid.data.order.paymentStatus, 'refund_pending');
+    assert.strictEqual(cancelPaid.data.order.cancelledBy, 'guest');
+
+    // Xác nhận hoàn tiền xong (refund_pending -> refunded)
+    const refundRes = await apiFetch(`/api/orders/${paidOrder.data.order._id}/refund`, {
+      method: 'PUT',
+      token: ownerToken,
+    });
+    assert.strictEqual(refundRes.status, 200, `Xác nhận hoàn tiền thất bại: ${refundRes.raw}`);
+    assert.strictEqual(refundRes.data.order.paymentStatus, 'refunded');
+    assert.ok(refundRes.data.order.refundedAt);
+  });
+
+  // 15. Ứng cứu sự cố: Admin khóa tài khoản + User đăng xuất mọi thiết bị
+  await runCase('15. Ứng cứu sự cố: Khóa tài khoản & Thu hồi phiên tức thì (kể cả /api/reviews)', async () => {
     const lockRes = await apiFetch(`/api/auth/users/${hackerUser._id}/lock`, {
       method: 'PUT',
       token: adminToken,
@@ -440,10 +656,49 @@ async function main() {
     // GET /api/reviews công khai vẫn xem được kể cả khi gửi kèm token đã bị thu hồi
     const publicRevWithStaleToken = await apiFetch('/api/reviews?stayId=stay_01', { token: guestToken });
     assert.strictEqual(publicRevWithStaleToken.status, 200);
+
+    // Admin tạo tài khoản owner mới & bị chặn tạo admin qua API
+    const createAdminBlocked = await apiFetch('/api/auth/users', {
+      method: 'POST',
+      token: adminToken,
+      body: { name: 'Bad Admin', email: 'badadmin@ditron.test', password: 'StrongPass123!', role: 'admin' },
+    });
+    assert.strictEqual(createAdminBlocked.status, 400, `Admin không được tạo role admin qua UI API, nhận ${createAdminBlocked.status}`);
+
+    const createOwnerByAdmin = await apiFetch('/api/auth/users', {
+      method: 'POST',
+      token: adminToken,
+      body: { name: 'New Host', email: 'newhost@ditron.test', password: 'StrongHostPass123!', role: 'owner', phone: '0909998887' },
+    });
+    assert.strictEqual(createOwnerByAdmin.status, 201, `Admin tạo owner thất bại: ${createOwnerByAdmin.raw}`);
+    assert.strictEqual(createOwnerByAdmin.data.user.role, 'owner');
+
+    const guestCreateUserBlocked = await apiFetch('/api/auth/users', {
+      method: 'POST',
+      token: hackerToken,
+      body: { name: 'Sneaky', email: 'sneaky@ditron.test', password: 'StrongHostPass123!', role: 'owner' },
+    });
+    assert.strictEqual(guestCreateUserBlocked.status, 403, `Guest gọi POST /api/auth/users phải 403, nhận ${guestCreateUserBlocked.status}`);
+
+    // Admin cấp quyền owner rồi hạ lại guest
+    const promoteRes = await apiFetch(`/api/auth/users/${guestLogin.data.user._id}/role`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { role: 'owner' },
+    });
+    assert.strictEqual(promoteRes.status, 200);
+    assert.strictEqual(promoteRes.data.user.role, 'owner');
+    const demoteRes = await apiFetch(`/api/auth/users/${guestLogin.data.user._id}/role`, {
+      method: 'PUT',
+      token: adminToken,
+      body: { role: 'guest' },
+    });
+    assert.strictEqual(demoteRes.status, 200);
+    assert.strictEqual(demoteRes.data.user.role, 'guest');
   });
 
-  // 15. Chống Brute-Force (429) + Xác minh Audit Log đầy đủ & không lộ bí mật
-  await runCase('15. Rate Limit Brute-Force (429) & Kiểm tra toàn vẹn Audit Log', async () => {
+  // 16. Chống Brute-Force (429) + Xác minh Audit Log đầy đủ & không lộ bí mật
+  await runCase('16. Rate Limit Brute-Force (429) & Kiểm tra toàn vẹn Audit Log', async () => {
     let hit429 = false;
     for (let i = 0; i < 12; i += 1) {
       const res = await apiFetch('/api/auth/login', {
@@ -476,6 +731,16 @@ async function main() {
       'ORDER_INVALID_EMAIL_BLOCKED',
       'ORDER_CONFLICT_BLOCKED',
       'ORDER_INVALID_TRANSITION_BLOCKED',
+      'ORDER_ADMIN_BOOKING_BLOCKED',
+      'ORDER_SELF_BOOKING_BLOCKED',
+      'ORDER_CAPACITY_EXCEEDED',
+      'ORDER_HARD_DELETE_BLOCKED',
+      'ORDER_REFUND_COMPLETED',
+      'STAY_BLOCK_DATE_CONFLICT',
+      'STAY_DELETE_BLOCKED_ACTIVE_ORDERS',
+      'CATEGORY_DELETE_BLOCKED_IN_USE',
+      'ADMIN_USER_CREATED',
+      'ADMIN_USER_ROLE_UPDATED',
       'REVIEW_ELIGIBILITY_DENIED',
       'REVIEW_CREATED',
       'REVIEW_ACCESS_DENIED',
@@ -491,7 +756,7 @@ async function main() {
 
     // Kiểm tra file log thô không lộ mật khẩu hay JWT token
     const rawLog = fs.readFileSync(tempAuditPath, 'utf8');
-    const secrets = ['adminpassword123', 'hostpassword123', 'guestpassword123', 'TestPass123!', ...issuedTokens];
+    const secrets = ['adminpassword123', 'hostpassword123', 'guestpassword123', 'TestPass123!', 'StrongHostPass123!', ...issuedTokens];
     for (const secret of secrets) {
       assert.ok(!rawLog.includes(secret), 'PHÁT HIỆN RÒ RỈ BÍ MẬT TRONG FILE AUDIT LOG!');
     }

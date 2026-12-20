@@ -5,6 +5,24 @@ const { publicUser, signUserToken, requireAuth, requireRole } = require('../midd
 const { authLimiter, isValidSingleEmail } = require('../middleware/security');
 const { logSecurityEvent } = require('../services/auditLogger');
 
+const COMMON_WEAK_PASSWORDS = new Set([
+  '12345678', '123456789', '1234567890', 'password', 'password123',
+  'qwertyui', 'qwerty123', 'admin123', 'admin1234', 'letmein1',
+  '00000000', '11111111', 'ditron123', 'abc12345',
+]);
+
+function validateNewPassword(password, normalizedEmail) {
+  if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+    return 'Mật khẩu phải từ 8 đến 128 ký tự.';
+  }
+  const emailLocalPart = String(normalizedEmail || '').split('@')[0] || '';
+  const lowerPassword = password.toLowerCase();
+  if (COMMON_WEAK_PASSWORDS.has(lowerPassword) || (emailLocalPart.length >= 4 && lowerPassword === emailLocalPart)) {
+    return 'Mật khẩu quá phổ biến hoặc trùng với email. Vui lòng chọn mật khẩu mạnh hơn.';
+  }
+  return null;
+}
+
 // POST /api/auth/register - Đăng ký tài khoản mới
 router.post('/register', authLimiter, async (req, res, next) => {
   try {
@@ -23,8 +41,10 @@ router.post('/register', authLimiter, async (req, res, next) => {
     if (!isValidSingleEmail(normalizedEmail)) {
       return res.status(400).json({ success: false, message: 'Email không hợp lệ.' });
     }
-    if (password.length < 6 || password.length > 128) {
-      return res.status(400).json({ success: false, message: 'Mật khẩu phải từ 6 đến 128 ký tự.' });
+    // Tối thiểu 8 ký tự kèm chặn mật khẩu phổ biến (NIST SP 800-63B-4 khuyến nghị >= 15 nếu không bật MFA)
+    const passwordError = validateNewPassword(password, normalizedEmail);
+    if (passwordError) {
+      return res.status(400).json({ success: false, message: passwordError });
     }
 
     const existingUser = await User.findOne({ email: normalizedEmail });
@@ -40,17 +60,17 @@ router.post('/register', authLimiter, async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Email này đã được đăng ký tài khoản.' });
     }
 
-    // Chỉ cho phép đăng ký vai trò guest hoặc owner — chặn tuyệt đối tự đăng ký admin
+    // Mọi đăng ký mới mặc định là guest — chặn tự đăng ký admin/owner (chỉ Quản trị viên cấp quyền owner)
     const requestedRole = String(role || 'guest').trim().toLowerCase();
-    const assignedRole = requestedRole === 'owner' ? 'owner' : 'guest';
-    if (requestedRole === 'admin') {
+    const assignedRole = 'guest';
+    if (requestedRole === 'admin' || requestedRole === 'owner') {
       logSecurityEvent({
         event: 'AUTH_REGISTER_ROLE_DOWNGRADED',
         severity: 'WARN',
         category: 'AUTH',
         outcome: 'BLOCKED',
         req,
-        detail: { email: normalizedEmail, requestedRole: 'admin', assignedRole },
+        detail: { email: normalizedEmail, requestedRole, assignedRole },
       });
     }
 
@@ -249,6 +269,70 @@ router.post('/logout-all', requireAuth, async (req, res, next) => {
   }
 });
 
+// POST /api/auth/users - Tạo tài khoản guest hoặc owner (Chỉ Quản trị viên, NIST AC-2)
+router.post('/users', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const { name, email, password, phone, role } = req.body;
+
+    if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') {
+      return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ họ tên, email và mật khẩu tạm.' });
+    }
+
+    const cleanName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+    const requestedRole = String(role || 'guest').trim().toLowerCase();
+
+    if (cleanName.length < 2 || cleanName.length > 80) {
+      return res.status(400).json({ success: false, message: 'Họ tên phải từ 2 đến 80 ký tự.' });
+    }
+    if (!isValidSingleEmail(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: 'Email không hợp lệ.' });
+    }
+    if (!['guest', 'owner'].includes(requestedRole)) {
+      return res.status(400).json({ success: false, message: 'Quản trị viên chỉ được tạo tài khoản guest hoặc owner qua giao diện này.' });
+    }
+    const passwordError = validateNewPassword(password, normalizedEmail);
+    if (passwordError) {
+      return res.status(400).json({ success: false, message: passwordError });
+    }
+
+    const existingUser = await User.findOne({ email: normalizedEmail });
+    if (existingUser) {
+      return res.status(409).json({ success: false, message: 'Email này đã được đăng ký tài khoản.' });
+    }
+
+    const user = await User.create({
+      name: cleanName,
+      email: normalizedEmail,
+      password,
+      phone: typeof phone === 'string' ? phone.trim().slice(0, 20) : '',
+      role: requestedRole,
+      isLocked: false,
+      tokenVersion: 0,
+    });
+
+    const safeUser = publicUser(user);
+
+    logSecurityEvent({
+      event: 'ADMIN_USER_CREATED',
+      severity: 'WARN',
+      category: 'ADMIN',
+      outcome: 'SUCCESS',
+      req,
+      target: { type: 'user', id: String(safeUser._id), email: safeUser.email },
+      detail: { role: safeUser.role },
+    });
+
+    res.status(201).json({
+      success: true,
+      user: safeUser,
+      message: `Đã tạo tài khoản ${safeUser.email} (${safeUser.role}).`,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 // GET /api/auth/users - Danh sách người dùng (Chỉ Quản trị viên)
 router.get('/users', requireAuth, requireRole('admin'), async (req, res, next) => {
   try {
@@ -265,6 +349,51 @@ router.get('/users', requireAuth, requireRole('admin'), async (req, res, next) =
     });
 
     res.json({ success: true, users });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT /api/auth/users/:id/role - Cấp hoặc thu hồi quyền Chủ nhà (Chỉ Quản trị viên)
+router.put('/users/:id/role', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const nextRole = String(req.body.role || '').trim().toLowerCase();
+    if (!['guest', 'owner'].includes(nextRole)) {
+      return res.status(400).json({ success: false, message: 'Vai trò chỉ có thể chuyển giữa guest và owner.' });
+    }
+
+    const targetUser = await User.findById(req.params.id);
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản.' });
+    }
+    if (targetUser.role === 'admin' || String(targetUser._id) === String(req.user._id)) {
+      return res.status(400).json({ success: false, message: 'Không thể thay đổi vai trò của tài khoản quản trị.' });
+    }
+
+    const previousRole = targetUser.role;
+    targetUser.role = nextRole;
+    targetUser.tokenVersion = Number(targetUser.tokenVersion || 0) + 1;
+    await targetUser.save();
+
+    const safeTarget = publicUser(targetUser);
+
+    logSecurityEvent({
+      event: 'ADMIN_USER_ROLE_UPDATED',
+      severity: 'WARN',
+      category: 'ADMIN',
+      outcome: 'SUCCESS',
+      req,
+      target: { type: 'user', id: String(safeTarget._id), email: safeTarget.email },
+      detail: { fromRole: previousRole, toRole: nextRole, newTokenVersion: safeTarget.tokenVersion },
+    });
+
+    res.json({
+      success: true,
+      user: safeTarget,
+      message: nextRole === 'owner'
+        ? `Đã cấp quyền Chủ nhà cho ${safeTarget.email}. Người dùng cần đăng nhập lại để cập nhật phiên.`
+        : `Đã chuyển ${safeTarget.email} về tài khoản Khách hàng.`,
+    });
   } catch (error) {
     next(error);
   }

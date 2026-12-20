@@ -65,7 +65,7 @@ function ReviewCard({ review, expanded, onToggle, onEdit, onDelete }) {
   </article>;
 }
 
-export default function StayReviews({ stay }) {
+export default function StayReviews({ stay, onChanged }) {
   const [user, setUser] = useState(readCurrentUser);
   const [reviews, setReviews] = useState([]);
   const [eligibleOrders, setEligibleOrders] = useState([]);
@@ -193,6 +193,7 @@ export default function StayReviews({ stay }) {
       }
       resetForm();
       await Promise.all([loadReviews(), loadEligibility()]);
+      onChanged?.();
     } catch (requestError) {
       setFormMessage(requestError.message);
     } finally {
@@ -207,6 +208,7 @@ export default function StayReviews({ stay }) {
       await api.deleteReview(review._id);
       if (editingReview?._id === review._id) resetForm();
       await Promise.all([loadReviews(), loadEligibility()]);
+      onChanged?.();
     } catch (requestError) {
       setError(requestError.message);
     }
