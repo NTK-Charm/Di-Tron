@@ -124,7 +124,7 @@ const clientBuild = path.join(__dirname, 'dist');
 if (fs.existsSync(clientBuild)) {
   app.use(express.static(clientBuild));
   app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api/')) return next();
+    if (req.path.toLowerCase().startsWith('/api/')) return next();
     res.sendFile(path.join(clientBuild, 'index.html'));
   });
 }

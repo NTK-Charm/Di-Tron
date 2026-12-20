@@ -32,8 +32,8 @@ JWT_SECRET=<chuoi_ngau_nhien_toi_thieu_32_ky_tu>
 
 Khởi động lại backend (`npm start` hoặc `npm run dev`).
 - Khi kết nối thành công: `GET /api/status` trả `databaseMode: "MongoDB Atlas"`.
-- Nếu chưa cấu hình `MONGODB_URI` hoặc mất kết nối: backend fallback về `File Database (JSON)`.
-- **Lưu ý:** Dữ liệu JSON và MongoDB là hai kho riêng biệt, không tự đồng bộ qua lại. Khi mới chuyển sang MongoDB trống, `SystemConfig` mặc định được tự động tạo ở lần đọc đầu tiên; cần tạo/cấu hình tài khoản quản trị và voucher ban đầu trong MongoDB (không tự seed mặc định như `data/*.json`).
+- Nếu chưa cấu hình `MONGODB_URI` hoặc kết nối thất bại lúc khởi động: backend fallback về `File Database (JSON)`.
+- **Lưu ý:** Dữ liệu JSON và MongoDB là hai kho riêng biệt, không tự đồng bộ qua lại. Khi mới chuyển sang MongoDB trống, `SystemConfig` mặc định được tự động tạo ở lần đọc đầu tiên (có xử lý race `E11000`); có thể chạy `npm run seed` để nạp dữ liệu mẫu `User`/`Category`/`Stay` và cấu hình voucher ban đầu qua trang `/admin`.
 
 ## 4. Tài khoản demo (JSON database)
 

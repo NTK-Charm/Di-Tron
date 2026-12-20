@@ -208,6 +208,10 @@ const Order = {
     if (getDBStatus()) return MongooseOrder.findByIdAndUpdate(...args);
     return fileDB.orders.findByIdAndUpdate(...args);
   },
+  findOneAndUpdate(...args) {
+    if (getDBStatus()) return MongooseOrder.findOneAndUpdate(...args);
+    return fileDB.orders.findOneAndUpdate(...args);
+  },
   findByIdAndDelete(...args) {
     if (getDBStatus()) return MongooseOrder.findByIdAndDelete(...args);
     return fileDB.orders.findByIdAndDelete(...args);

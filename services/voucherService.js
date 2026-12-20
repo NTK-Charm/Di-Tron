@@ -1,33 +1,20 @@
 const Voucher = require('../models/Voucher');
 const VoucherRedemption = require('../models/VoucherRedemption');
 const { logSecurityEvent } = require('./auditLogger');
+const { withVoucherLock } = require('./lockService');
 
 const VOUCHER_CODE_REGEX = /^[A-Z0-9_-]{4,24}$/;
 const MAX_PERCENT_DISCOUNT = 50;
 
-// Khóa tuần tự theo mã voucher để chống Race Condition vượt quota cuối cùng
-const voucherLocks = new Map();
-async function withVoucherLock(codeKey, task) {
-  const key = normalizeVoucherCode(codeKey);
-  if (!key) return task();
-
-  const prev = voucherLocks.get(key) || Promise.resolve();
-  let release;
-  const next = new Promise((resolve) => {
-    release = resolve;
-  });
-  const chain = prev.then(() => next);
-  voucherLocks.set(key, chain);
-
-  await prev;
-  try {
-    return await task();
-  } finally {
-    release();
-    if (voucherLocks.get(key) === chain) {
-      voucherLocks.delete(key);
-    }
+function parseValidDateInput(raw) {
+  if (raw instanceof Date) {
+    return Number.isFinite(raw.getTime()) ? raw : null;
   }
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed);
+  return Number.isFinite(parsed.getTime()) ? parsed : null;
 }
 
 function normalizeVoucherCode(raw) {
@@ -85,23 +72,24 @@ function computeVoucherDiscount(voucher, roomSubtotal) {
   }
 
   let discount = 0;
+  const hasCap = voucher.maxDiscountAmount !== null
+    && voucher.maxDiscountAmount !== undefined
+    && Number(voucher.maxDiscountAmount) > 0;
+  const cap = hasCap ? Math.round(Number(voucher.maxDiscountAmount)) : null;
+
   if (voucher.discountType === 'percent') {
     discount = Math.round((subtotal * Number(voucher.discountValue)) / 100);
-    if (voucher.maxDiscountAmount !== null && voucher.maxDiscountAmount !== undefined && Number(voucher.maxDiscountAmount) > 0) {
-      discount = Math.min(discount, Math.round(Number(voucher.maxDiscountAmount)));
-    }
+    if (cap !== null) discount = Math.min(discount, cap);
     discount = Math.min(discount, subtotal);
   } else {
     discount = Math.round(Number(voucher.discountValue));
+    if (cap !== null) discount = Math.min(discount, cap);
     if (discount > subtotal) {
       return {
         ok: false,
         reason: 'DISCOUNT_EXCEEDS_SUBTOTAL',
         message: 'Giá trị giảm của mã vượt quá tiền phòng đơn này.',
       };
-    }
-    if (voucher.maxDiscountAmount !== null && voucher.maxDiscountAmount !== undefined && Number(voucher.maxDiscountAmount) > 0) {
-      discount = Math.min(discount, Math.round(Number(voucher.maxDiscountAmount)));
     }
   }
 
@@ -157,8 +145,8 @@ async function validateVoucher({ code, userId, userEmail, roomSubtotal, stayType
   const allowedTypes = Array.isArray(voucher.applicableTypes)
     ? voucher.applicableTypes.map((t) => String(t).trim()).filter(Boolean)
     : [];
-  if (allowedTypes.length > 0 && stayTypes.length > 0) {
-    const unsupported = stayTypes.find((type) => !allowedTypes.includes(type));
+  if (allowedTypes.length > 0) {
+    const unsupported = stayTypes.length === 0 || stayTypes.some((type) => !allowedTypes.includes(type));
     if (unsupported) {
       return {
         valid: false,
@@ -261,6 +249,7 @@ async function markVoucherUsed(orderId) {
 async function releaseVoucherForOrder(orderId, req = null, reason = 'ORDER_CANCELLED') {
   const redemption = await VoucherRedemption.findOne({ orderId: String(orderId) });
   if (!redemption || redemption.status === 'released') return null;
+  if (reason === 'ORDER_HOLD_EXPIRED' && redemption.status === 'used') return null;
 
   const updated = await VoucherRedemption.findByIdAndUpdate(redemption._id, {
     status: 'released',
@@ -335,8 +324,8 @@ function validateVoucherPayload(body = {}, { isUpdate = false } = {}) {
       data.maxDiscountAmount = null;
     } else {
       const val = Number(body.maxDiscountAmount);
-      if (!Number.isFinite(val) || val < 0) {
-        errors.push('Mức giảm tối đa phải là số không âm.');
+      if (!Number.isFinite(val) || val < 1) {
+        errors.push('Mức giảm tối đa phải là số dương (hoặc để trống nếu không giới hạn).');
       } else {
         data.maxDiscountAmount = Math.round(val);
       }
@@ -367,8 +356,8 @@ function validateVoucherPayload(body = {}, { isUpdate = false } = {}) {
   }
 
   if (!isUpdate || body.validFrom !== undefined) {
-    const d = new Date(body.validFrom);
-    if (!Number.isFinite(d.getTime())) {
+    const d = parseValidDateInput(body.validFrom);
+    if (!d) {
       errors.push('Ngày bắt đầu hiệu lực không hợp lệ.');
     } else {
       data.validFrom = d;
@@ -376,8 +365,8 @@ function validateVoucherPayload(body = {}, { isUpdate = false } = {}) {
   }
 
   if (!isUpdate || body.validTo !== undefined) {
-    const d = new Date(body.validTo);
-    if (!Number.isFinite(d.getTime())) {
+    const d = parseValidDateInput(body.validTo);
+    if (!d) {
       errors.push('Ngày kết thúc hiệu lực không hợp lệ.');
     } else {
       data.validTo = d;
@@ -412,6 +401,11 @@ function validateVoucherPayload(body = {}, { isUpdate = false } = {}) {
     }
   } else if (!isUpdate) {
     data.usageLimitPerUser = 1;
+  }
+
+  if (data.usageLimitTotal !== null && data.usageLimitTotal !== undefined
+    && data.usageLimitPerUser !== undefined && data.usageLimitPerUser > data.usageLimitTotal) {
+    errors.push('Số lượt mỗi tài khoản không được vượt quá tổng số lượt dùng.');
   }
 
   if (body.isActive !== undefined) {

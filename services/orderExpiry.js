@@ -1,8 +1,50 @@
 const Order = require('../models/Order');
+const { withStayAndVoucherLock } = require('./lockService');
 const { releaseVoucherForOrder } = require('./voucherService');
 const { logSecurityEvent } = require('./auditLogger');
 
 let inFlightExpiry = null;
+
+async function expireSingleOrder(candidate, now) {
+  const nowMs = now.getTime();
+  return withStayAndVoucherLock(candidate.stayId, candidate.voucherCode, async () => {
+    const freshOrder = await Order.findById(candidate._id).catch(() => null);
+    if (!freshOrder || freshOrder.status !== 'pending' || !freshOrder.expiresAt) return null;
+
+    const expiresMs = new Date(freshOrder.expiresAt).getTime();
+    if (!Number.isFinite(expiresMs) || expiresMs > nowMs) return null;
+
+    const nextPaymentStatus = freshOrder.paymentStatus === 'paid' ? 'refund_pending' : 'not_required';
+    const updated = await Order.findOneAndUpdate(
+      { _id: freshOrder._id, status: 'pending' },
+      {
+        status: 'expired',
+        paymentStatus: nextPaymentStatus,
+        expiredAt: now,
+      },
+      { new: true },
+    );
+
+    if (!updated) return null;
+
+    await releaseVoucherForOrder(String(updated._id), null, 'ORDER_HOLD_EXPIRED');
+    logSecurityEvent({
+      event: 'ORDER_HOLD_EXPIRED',
+      severity: 'INFO',
+      category: 'ORDER',
+      outcome: 'SUCCESS',
+      actor: { id: 'system', email: 'system', role: 'system' },
+      target: { type: 'order', id: updated.orderCode || String(updated._id) },
+      detail: {
+        paymentMethod: updated.paymentMethod,
+        previousPaymentStatus: freshOrder.paymentStatus,
+        paymentStatus: nextPaymentStatus,
+        expiresAt: new Date(expiresMs).toISOString(),
+      },
+    });
+    return updated;
+  });
+}
 
 async function runExpirySweep() {
   const now = new Date();
@@ -15,29 +57,18 @@ async function runExpirySweep() {
     const expiresMs = new Date(order.expiresAt).getTime();
     if (!Number.isFinite(expiresMs) || expiresMs > nowMs) continue;
 
-    const nextPaymentStatus = order.paymentStatus === 'paid' ? 'refund_pending' : 'not_required';
-    const updated = await Order.findByIdAndUpdate(order._id, {
-      status: 'expired',
-      paymentStatus: nextPaymentStatus,
-      expiredAt: now,
-    }, { new: true });
-
-    if (updated) {
-      expiredOrders.push(updated);
-      await releaseVoucherForOrder(String(order._id), null, 'ORDER_HOLD_EXPIRED');
+    try {
+      const updated = await expireSingleOrder(order, now);
+      if (updated) expiredOrders.push(updated);
+    } catch (err) {
       logSecurityEvent({
-        event: 'ORDER_HOLD_EXPIRED',
-        severity: 'INFO',
+        event: 'ORDER_HOLD_EXPIRY_ERROR',
+        severity: 'CRITICAL',
         category: 'ORDER',
-        outcome: 'SUCCESS',
+        outcome: 'FAILED',
         actor: { id: 'system', email: 'system', role: 'system' },
         target: { type: 'order', id: order.orderCode || String(order._id) },
-        detail: {
-          paymentMethod: order.paymentMethod,
-          previousPaymentStatus: order.paymentStatus,
-          paymentStatus: nextPaymentStatus,
-          expiresAt: new Date(expiresMs).toISOString(),
-        },
+        detail: { message: err?.message || 'Unknown expiry error' },
       });
     }
   }

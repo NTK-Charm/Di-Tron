@@ -121,32 +121,32 @@ const isOrderForStay = (order, stay) => {
   const orderOwner = String(order.ownerEmail || '').toLowerCase();
   return !expectedOwner || !orderOwner || expectedOwner === orderOwner;
 };
-const stayOrderDates = order => ({
+const stayOrderDates = (order, defaultCheckinTime = '14:00', defaultCheckoutTime = '11:00') => ({
   checkin: order.checkin || order.arrival,
   checkout: order.checkout || order.departure,
-  checkinTime: order.checkinTime || '14:00',
-  checkoutTime: order.checkoutTime || '11:00',
+  checkinTime: order.checkinTime || defaultCheckinTime,
+  checkoutTime: order.checkoutTime || defaultCheckoutTime,
 });
-const isCheckinTimeAvailable = (date, time, orders, blockedDates) => {
+const isCheckinTimeAvailable = (date, time, orders, blockedDates, bufferMinutes = 120, defaultCheckinTime = '14:00', defaultCheckoutTime = '11:00') => {
   if (!date || blockedDates.has(date)) return false;
   const nextDay = new Date(`${date}T00:00:00Z`);
   nextDay.setUTCDate(nextDay.getUTCDate() + 1);
   const earliestCheckout = nextDay.getTime() / 60000;
-  const bookings = activeStayOrders(orders).map(stayOrderDates);
+  const bookings = activeStayOrders(orders).map(o => stayOrderDates(o, defaultCheckinTime, defaultCheckoutTime));
   const checkin = bookingMinutes(date, time);
   return bookings.every(order => {
     const start = bookingMinutes(order.checkin, order.checkinTime);
     const end = bookingMinutes(order.checkout, order.checkoutTime);
     if (!Number.isFinite(start) || !Number.isFinite(end)) return true;
-    if (checkin >= start) return checkin >= end + 120;
-    return start - 120 >= earliestCheckout;
+    if (checkin >= start) return checkin >= end + bufferMinutes;
+    return start - bufferMinutes >= earliestCheckout;
   });
 };
-const hasCheckinAvailability = (date, orders, blockedDates) =>
-  BOOKING_TIMES.some(time => isCheckinTimeAvailable(date, time, orders, blockedDates));
-const availableCheckinTimes = (date, orders, blockedDates) =>
-  BOOKING_TIMES.filter(time => isCheckinTimeAvailable(date, time, orders, blockedDates));
-const isStayIntervalAvailable = (checkin, checkinTime, checkout, checkoutTime, orders, blockedDates) => {
+const hasCheckinAvailability = (date, orders, blockedDates, bufferMinutes = 120, defaultCheckinTime = '14:00', defaultCheckoutTime = '11:00') =>
+  BOOKING_TIMES.some(time => isCheckinTimeAvailable(date, time, orders, blockedDates, bufferMinutes, defaultCheckinTime, defaultCheckoutTime));
+const availableCheckinTimes = (date, orders, blockedDates, bufferMinutes = 120, defaultCheckinTime = '14:00', defaultCheckoutTime = '11:00') =>
+  BOOKING_TIMES.filter(time => isCheckinTimeAvailable(date, time, orders, blockedDates, bufferMinutes, defaultCheckinTime, defaultCheckoutTime));
+const isStayIntervalAvailable = (checkin, checkinTime, checkout, checkoutTime, orders, blockedDates, bufferMinutes = 120, defaultCheckinTime = '14:00', defaultCheckoutTime = '11:00') => {
   if (!stayNights(checkin, checkout)) return false;
   const nights = stayNights(checkin, checkout);
   for (let offset = 0; offset < nights; offset += 1) {
@@ -158,16 +158,16 @@ const isStayIntervalAvailable = (checkin, checkinTime, checkout, checkoutTime, o
   const end = bookingMinutes(checkout, checkoutTime);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return false;
   return activeStayOrders(orders).every(order => {
-    const dates = stayOrderDates(order);
+    const dates = stayOrderDates(order, defaultCheckinTime, defaultCheckoutTime);
     const existingStart = bookingMinutes(dates.checkin, dates.checkinTime);
     const existingEnd = bookingMinutes(dates.checkout, dates.checkoutTime);
     if (!Number.isFinite(existingStart) || !Number.isFinite(existingEnd)) return true;
-    return start >= existingEnd + 120 || end + 120 <= existingStart;
+    return start >= existingEnd + bufferMinutes || end + bufferMinutes <= existingStart;
   });
 };
-const availableCheckoutTimes = (checkin, checkinTime, checkout, orders, blockedDates) =>
+const availableCheckoutTimes = (checkin, checkinTime, checkout, orders, blockedDates, bufferMinutes = 120, defaultCheckinTime = '14:00', defaultCheckoutTime = '11:00') =>
   checkout && checkout > checkin
-    ? BOOKING_TIMES.filter(time => isStayIntervalAvailable(checkin, checkinTime, checkout, time, orders, blockedDates))
+    ? BOOKING_TIMES.filter(time => isStayIntervalAvailable(checkin, checkinTime, checkout, time, orders, blockedDates, bufferMinutes, defaultCheckinTime, defaultCheckoutTime))
     : [];
 const readLocalAvailability = item => {
   try {
@@ -907,7 +907,7 @@ function BookingPage() {
     rooms: 1,
   } : null;
   const isDirectBooking = Boolean(directItem);
-  const [items] = useState(() => directItem ? [directItem] : readCart());
+  const [items, setItems] = useState(() => directItem ? [directItem] : readCart());
   const user = useCurrentUser();
   const [schedules, setSchedules] = useState(() => items.map(item => ({
     checkin: item.checkin || '',
@@ -921,8 +921,10 @@ function BookingPage() {
   const [appliedVoucher, setAppliedVoucher] = useState(null);
   const [couponChecking, setCouponChecking] = useState(false);
   const [couponMessage, setCouponMessage] = useState('Nhập mã ưu đãi từ trang Voucher để hệ thống kiểm tra điều kiện.');
+  const couponRequestRef = useRef(0);
   const [invoiceRequested, setInvoiceRequested] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [dateMessage, setDateMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingOrders, setPendingOrders] = useState(null);
@@ -968,6 +970,8 @@ function BookingPage() {
   const hasSelfBooking = stayRows.some(({ item }) =>
     user && item.ownerEmail && user.email?.toLowerCase() === item.ownerEmail.toLowerCase() && !isAdminViewer);
   const serviceFeePerNight = configState.data ? Number(configState.data.serviceFeePerNight || 0) : 0;
+  const defaultCheckinTime = configState.data?.defaultCheckinTime || '14:00';
+  const defaultCheckoutTime = configState.data?.defaultCheckoutTime || '11:00';
   const cleaningBufferMinutes = Number(configState.data?.cleaningBufferMinutes ?? 120);
   const pendingHoldMinutes = Number(configState.data?.pendingHoldMinutes ?? 30);
   const codHoldHours = Number(configState.data?.codHoldHours ?? 24);
@@ -996,10 +1000,17 @@ function BookingPage() {
     };
   }
 
+  function clearAppliedCoupon(message = 'Lịch hoặc mã đã thay đổi. Vui lòng bấm Áp dụng lại nếu dùng ưu đãi.') {
+    couponRequestRef.current += 1;
+    setAppliedVoucher(null);
+    setCouponChecking(false);
+    setCouponMessage(message);
+  }
+
   function updateSchedule(index, updates) {
     setSchedules(current => current.map((schedule, scheduleIndex) =>
       scheduleIndex === index ? { ...schedule, ...updates } : schedule));
-    setAppliedVoucher(null);
+    if (appliedVoucher) clearAppliedCoupon();
     setDateMessage('');
   }
 
@@ -1021,13 +1032,16 @@ function BookingPage() {
       schedule.checkoutTime,
       orders,
       blockedDates,
-    ) ? '' : 'Lịch này bị trùng hoặc không đủ 2 tiếng dọn phòng giữa hai lượt khách.';
+      cleaningBufferMinutes,
+      defaultCheckinTime,
+      defaultCheckoutTime,
+    ) ? '' : `Lịch này bị trùng hoặc không đủ ${cleaningBufferMinutes} phút dọn phòng giữa hai lượt khách.`;
   }
 
   function checkinTimesFor(item, schedule) {
     if (!schedule?.checkin) return [];
     const { orders, blockedDates } = ordersFor(item);
-    return availableCheckinTimes(schedule.checkin, orders, blockedDates);
+    return availableCheckinTimes(schedule.checkin, orders, blockedDates, cleaningBufferMinutes, defaultCheckinTime, defaultCheckoutTime);
   }
 
   function availableCheckoutTimesFor(item, schedule) {
@@ -1039,18 +1053,21 @@ function BookingPage() {
       schedule.checkout,
       orders,
       blockedDates,
+      cleaningBufferMinutes,
+      defaultCheckinTime,
+      defaultCheckoutTime,
     );
   }
 
   useEffect(() => {
-    if (ordersState.loading || ordersState.error || stayAvailabilityState.loading || stayAvailabilityState.error) return;
+    if (ordersState.loading || ordersState.error || stayAvailabilityState.loading || stayAvailabilityState.error || configState.loading) return;
     schedules.forEach((schedule, index) => {
       const item = items[index];
       if (!item || !schedule?.checkin) return;
       const checkinOptions = checkinTimesFor(item, schedule);
       const checkinTime = checkinOptions.includes(schedule.checkinTime)
         ? schedule.checkinTime
-        : checkinOptions.includes('14:00') ? '14:00' : checkinOptions[0];
+        : checkinOptions.includes(defaultCheckinTime) ? defaultCheckinTime : checkinOptions[0];
       if (checkinTime && checkinTime !== schedule.checkinTime) {
         updateSchedule(index, { checkinTime });
       }
@@ -1058,14 +1075,22 @@ function BookingPage() {
       const checkoutOptions = availableCheckoutTimesFor(item, { ...schedule, checkinTime });
       const checkoutTime = checkoutOptions.includes(schedule.checkoutTime)
         ? schedule.checkoutTime
-        : checkoutOptions.includes('11:00') ? '11:00' : checkoutOptions[0];
+        : checkoutOptions.includes(defaultCheckoutTime) ? defaultCheckoutTime : checkoutOptions[0];
       if (checkoutTime && checkoutTime !== schedule.checkoutTime) {
         updateSchedule(index, { checkoutTime });
       }
     });
-  }, [ordersState.data, ordersState.error, ordersState.loading, schedules, stayAvailabilityState.data, stayAvailabilityState.error, stayAvailabilityState.loading]);
+  }, [cleaningBufferMinutes, configState.loading, defaultCheckinTime, defaultCheckoutTime, ordersState.data, ordersState.error, ordersState.loading, schedules, stayAvailabilityState.data, stayAvailabilityState.error, stayAvailabilityState.loading]);
 
   function checkDateAvailability() {
+    if (configState.loading) {
+      setDateMessage('Đang tải cấu hình sàn…');
+      return false;
+    }
+    if (configState.error) {
+      setDateMessage(`Không thể tải cấu hình sàn: ${configState.error}`);
+      return false;
+    }
     if (ordersState.loading) {
       setDateMessage('Đang tải lịch đặt phòng…');
       return false;
@@ -1089,13 +1114,15 @@ function BookingPage() {
         return false;
       }
     }
-    setDateMessage('✓ Lịch còn trống và đảm bảo tối thiểu 2 tiếng dọn dẹp giữa các khách.');
+    setDateMessage(`✓ Lịch còn trống và đảm bảo tối thiểu ${cleaningBufferMinutes} phút dọn dẹp giữa các khách.`);
     return true;
   }
 
   function buildOrderPayloads(form) {
     return stayRows.map(({ item, index, schedule, nights, subtotal: roomSubtotal }) => {
-      const itemDiscount = subtotal ? Math.round(discount * roomSubtotal / subtotal) : 0;
+      // Mỗi đơn áp tối đa 1 voucher -> voucher áp nguyên vẹn cho chỗ nghỉ đầu tiên trong giỏ
+      const isVoucherTarget = Boolean(appliedVoucher && index === 0);
+      const itemDiscount = isVoucherTarget ? discount : 0;
       return {
         stayName: item.name,
         stayId: item.stayId || undefined,
@@ -1113,7 +1140,7 @@ function BookingPage() {
         paymentMethod,
         note: String(form.get('note') || '').trim(),
         ownerEmail: item.ownerEmail || '',
-        voucherCode: appliedVoucher ? appliedVoucher.code : '',
+        voucherCode: isVoucherTarget ? appliedVoucher.code : '',
         discountAmount: itemDiscount,
         invoiceRequested: form.get('invoiceRequested') === 'on',
         invoiceInfo: form.get('invoiceRequested') === 'on' ? {
@@ -1128,26 +1155,51 @@ function BookingPage() {
 
   async function createOrders(orderPayloads, paymentNote = '') {
     setError('');
+    setNotice('');
     setIsSubmitting(true);
+    const created = [];
+    const succeededIndices = new Set();
+    let firstError = '';
     try {
-      const created = [];
-      for (const payload of orderPayloads) {
-        const result = await api.createOrder(payload);
-        created.push(result.order);
+      for (let i = 0; i < orderPayloads.length; i += 1) {
+        try {
+          const result = await api.createOrder(orderPayloads[i]);
+          created.push(result.order);
+          succeededIndices.add(i);
+        } catch (itemError) {
+          firstError = `${orderPayloads[i].stayName}: ${itemError.message}`;
+          break;
+        }
       }
-      setConfirmation({
-        orderCodes: created.map(order => order?.orderCode).filter(Boolean),
-        paymentNote,
-      });
-      setShowConfirmation(true);
-      setPendingOrders(null);
-      if (!isDirectBooking) {
-        localStorage.setItem('odauCart', JSON.stringify([]));
+
+      if (!isDirectBooking && succeededIndices.size > 0) {
+        const remainingItems = items.filter((_, idx) => !succeededIndices.has(idx));
+        const remainingSchedules = schedules.filter((_, idx) => !succeededIndices.has(idx));
+        localStorage.setItem('odauCart', JSON.stringify(remainingItems));
         window.dispatchEvent(new Event('odau-state'));
+        if (firstError) {
+          setItems(remainingItems);
+          setSchedules(remainingSchedules);
+          clearAppliedCoupon('Đã tách đơn thành công khỏi giỏ. Vui lòng kiểm tra lại ưu đãi cho chỗ nghỉ còn lại.');
+        }
+      }
+
+      if (firstError) {
+        if (created.length > 0) {
+          const codes = created.map(o => o?.orderCode).filter(Boolean).join(', ');
+          setNotice(`Đã tạo thành công ${created.length} đơn (${codes}).`);
+        }
+        setError(firstError);
+        setPendingOrders(null);
+      } else {
+        setConfirmation({
+          orderCodes: created.map(order => order?.orderCode).filter(Boolean),
+          paymentNote,
+        });
+        setShowConfirmation(true);
+        setPendingOrders(null);
       }
       setRefresh(value => value + 1);
-    } catch (requestError) {
-      setError(requestError.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -1172,38 +1224,44 @@ function BookingPage() {
 
   async function applyCoupon() {
     const code = coupon.trim().toUpperCase();
+    const requestId = couponRequestRef.current + 1;
+    couponRequestRef.current = requestId;
     if (!code) {
       setAppliedVoucher(null);
       setCouponMessage('Vui lòng nhập mã giảm giá.');
       return;
     }
-    const validItems = stayRows
-      .filter(row => row.item.stayId && row.nights >= 1)
-      .map(row => ({
-        stayId: row.item.stayId,
-        nights: row.nights,
-        rooms: Number(row.item.rooms || 1),
-      }));
-    if (!validItems.length) {
+    const targetRow = stayRows[0];
+    if (!targetRow?.item?.stayId || targetRow.nights < 1) {
       setAppliedVoucher(null);
-      setCouponMessage('Vui lòng chọn ngày nhận và trả phòng hợp lệ trước khi áp dụng mã.');
+      setCouponMessage('Vui lòng chọn ngày nhận và trả phòng hợp lệ cho chỗ nghỉ đầu tiên trước khi áp dụng mã.');
       return;
     }
     setCouponChecking(true);
     try {
-      const res = await api.validateVoucher({ code, items: validItems });
+      const res = await api.validateVoucher({
+        code,
+        items: [{
+          stayId: targetRow.item.stayId,
+          nights: targetRow.nights,
+          rooms: Number(targetRow.item.rooms || 1),
+        }],
+      });
+      if (couponRequestRef.current !== requestId) return;
       setAppliedVoucher({
         code: res.voucher.code,
         discountAmount: Number(res.discountAmount || 0),
         title: res.voucher.title,
+        stayName: targetRow.item.name,
       });
-      const multiNote = validItems.length > 1 ? ' (Lưu ý: với giỏ nhiều phòng, hạn mức lượt/tài khoản sẽ kiểm tra cho từng đơn khi tạo.)' : '';
+      const multiNote = stayRows.length > 1 ? ` (Áp dụng cho đơn: ${targetRow.item.name})` : '';
       setCouponMessage(`✓ ${res.message}${multiNote}`);
     } catch (err) {
+      if (couponRequestRef.current !== requestId) return;
       setAppliedVoucher(null);
       setCouponMessage(err.message || 'Mã chưa đúng hoặc không đủ điều kiện áp dụng.');
     } finally {
-      setCouponChecking(false);
+      if (couponRequestRef.current === requestId) setCouponChecking(false);
     }
   }
 
@@ -1214,6 +1272,8 @@ function BookingPage() {
       <p className="section-lead">Bước cuối cùng · Kiểm tra lịch lưu trú, thông tin khách và phương thức thanh toán.</p>
       {isAdminViewer && <div className="notice error">Tài khoản quản trị không dùng để đặt phòng. Vui lòng đăng nhập bằng tài khoản khách hàng riêng.</div>}
       {hasSelfBooking && <div className="notice error">Bạn không thể tự đặt chỗ nghỉ của chính mình. Vui lòng xóa khỏi giỏ hàng hoặc chọn chỗ nghỉ khác.</div>}
+      {configState.error && <Notice error={`Không thể tải cấu hình phí/lịch từ máy chủ: ${configState.error}`} />}
+      {notice && <div className="notice success">{notice}</div>}
       {error && <Notice error={error} />}
       <div className="booking-checkout-layout">
         <form id="bookingForm" className="form-card booking-form legacy-booking-form" onSubmit={submit}>
@@ -1296,7 +1356,7 @@ function BookingPage() {
           </section>
           <section className="legacy-booking-section">
             <h2>Mã ưu đãi</h2>
-            <div className="coupon-entry"><input aria-label="Mã giảm giá" maxLength="24" placeholder="Nhập mã ưu đãi" value={coupon} onChange={event => { setCoupon(event.target.value); setAppliedVoucher(null); }} /><button type="button" className="btn btn-outline" disabled={couponChecking} onClick={applyCoupon}>{couponChecking ? 'Đang kiểm tra…' : 'Áp dụng'}</button></div>
+            <div className="coupon-entry"><input aria-label="Mã giảm giá" maxLength="24" placeholder="Nhập mã ưu đãi" value={coupon} onChange={event => { setCoupon(event.target.value); if (appliedVoucher) clearAppliedCoupon('Đã thay đổi mã giảm giá. Bấm Áp dụng để kiểm tra.'); }} /><button type="button" className="btn btn-outline" disabled={couponChecking} onClick={applyCoupon}>{couponChecking ? 'Đang kiểm tra…' : 'Áp dụng'}</button></div>
             <p className={`coupon-message ${appliedVoucher ? 'success-text' : ''}`} role="status">{couponMessage}</p>
           </section>
         </form>
@@ -1305,10 +1365,10 @@ function BookingPage() {
           <h2>{items.length === 1 ? items[0].name : `${items.length} chỗ nghỉ`}</h2>
           <p className="muted">{stayRows.map(({ schedule }) => schedule.checkin && schedule.checkout ? `${schedule.checkin} ${schedule.checkinTime} → ${schedule.checkout} ${schedule.checkoutTime}` : 'Chọn lịch lưu trú').join(' · ')}</p>
           {stayRows.map(({ item, nights, subtotal: roomSubtotal }, index) => <div className="summary-line" key={`${item.name}-${index}`}><span>{money(item.price)} × {nights} đêm</span><span>{money(roomSubtotal)}</span></div>)}
-          <div className="summary-line"><span>Phí dịch vụ ({configState.data ? `${money(serviceFeePerNight)}/đêm` : 'đang tải…'})</span><span>{configState.data ? money(serviceFee) : '—'}</span></div>
-          {appliedVoucher && <div className="summary-line discount-summary"><span>Mã {appliedVoucher.code}</span><span>−{money(discount)}</span></div>}
-          <div className="summary-line total"><span>Tổng cộng</span><strong>{money(total)}</strong></div>
-          <button className="btn full-width" type="submit" form="bookingForm" disabled={isAdminViewer || hasSelfBooking || isSubmitting || ordersState.loading || configState.loading}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Xác nhận đặt phòng'}</button>
+          <div className="summary-line"><span>Phí dịch vụ ({configState.data ? `${money(serviceFeePerNight)}/đêm` : (configState.error ? 'lỗi tải' : 'đang tải…')})</span><span>{configState.data ? money(serviceFee) : '—'}</span></div>
+          {appliedVoucher && <div className="summary-line discount-summary"><span>Mã {appliedVoucher.code}{stayRows.length > 1 && appliedVoucher.stayName ? ` (${appliedVoucher.stayName})` : ''}</span><span>−{money(discount)}</span></div>}
+          <div className="summary-line total"><span>Tổng cộng</span><strong>{configState.data ? money(total) : '—'}</strong></div>
+          <button className="btn full-width" type="submit" form="bookingForm" disabled={isAdminViewer || hasSelfBooking || isSubmitting || ordersState.loading || configState.loading || Boolean(configState.error)}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Xác nhận đặt phòng'}</button>
           <p className="muted small">Bằng việc đặt chỗ, bạn đồng ý với chính sách lưu trú của chủ nhà (đệm dọn phòng {cleaningBufferMinutes} phút).</p>
         </aside>
       </div>
@@ -1843,7 +1903,7 @@ function OwnerPage() {
   const pendingOrders = ownerOrders.filter(order => ['pending', 'Chờ xác nhận'].includes(order.status));
   const confirmedOrders = ownerOrders.filter(order => ['confirmed', 'Đã xác nhận'].includes(order.status));
   const grossRevenue = ownerOrders
-    .filter(order => !['cancelled', 'Đã hủy'].includes(order.status))
+    .filter(order => !['cancelled', 'Đã hủy', 'expired'].includes(order.status))
     .reduce((total, order) => total + Number(order.total || 0), 0);
   const selectedProperty = stays.find(stay => String(stay._id) === String(selectedStay)) || stays[0];
   const dateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -2006,7 +2066,7 @@ function OwnerPage() {
     if (!selectedProperty || savingBlockedDate) return;
     const date = dateKey(new Date(calendarDate.getFullYear(), calendarDate.getMonth(), day));
     const bookingExists = ownerOrders.some(order => {
-      if ((order.stayName || order.stay) !== selectedProperty.name || ['cancelled', 'Đã hủy'].includes(order.status)) return false;
+      if ((order.stayName || order.stay) !== selectedProperty.name || ['cancelled', 'Đã hủy', 'expired'].includes(order.status)) return false;
       return date >= (order.checkin || order.arrival || '') && date < (order.checkout || order.departure || '');
     });
     if (bookingExists) return;
@@ -2033,7 +2093,7 @@ function OwnerPage() {
     const date = dateKey(new Date(calendarDate.getFullYear(), calendarDate.getMonth(), day));
     return ownerOrders.find(order =>
       (order.stayName || order.stay) === selectedProperty.name
-      && !['cancelled', 'Đã hủy'].includes(order.status)
+      && !['cancelled', 'Đã hủy', 'expired'].includes(order.status)
       && date >= (order.checkin || order.arrival || '')
       && date < (order.checkout || order.departure || ''));
   }
@@ -2206,8 +2266,8 @@ function OwnerPage() {
 }
 
 function emptyVoucherForm() {
-  const today = localDateKey(new Date());
-  const nextMonth = localDateKey(new Date(Date.now() + 30 * 86400000));
+  const today = toDateInputValue(new Date());
+  const nextMonth = toDateInputValue(new Date(Date.now() + 30 * 86400000));
   return {
     code: '',
     title: '',
@@ -2236,6 +2296,7 @@ function AdminPage() {
   const [configSaving, setConfigSaving] = useState(false);
   const [voucherForm, setVoucherForm] = useState(emptyVoucherForm);
   const [editingVoucherId, setEditingVoucherId] = useState('');
+  const [editingVoucherHasRedemptions, setEditingVoucherHasRedemptions] = useState(false);
   const [voucherSaving, setVoucherSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -2302,6 +2363,7 @@ function AdminPage() {
   }
   function startEditVoucher(voucher) {
     setEditingVoucherId(voucher._id);
+    setEditingVoucherHasRedemptions(Boolean(voucher.hasRedemptions));
     setVoucherForm({
       code: voucher.code,
       title: voucher.title || '',
@@ -2319,6 +2381,7 @@ function AdminPage() {
   }
   function resetVoucherForm() {
     setEditingVoucherId('');
+    setEditingVoucherHasRedemptions(false);
     setVoucherForm(emptyVoucherForm());
   }
   async function saveVoucher(event) {
@@ -2463,8 +2526,8 @@ function AdminPage() {
       <p className="muted small">Đổi cấu hình chỉ áp dụng cho đơn đặt mới. Hoa hồng và phí của đơn cũ luôn giữ nguyên theo ảnh chụp bất biến.</p>
       {configForm ? <form className="form-card admin-config-form" onSubmit={saveConfig}>
         <div className="form-grid">
-          <label>Phí dịch vụ / đêm (đ)<input type="number" min="0" max="500000" step="1000" required value={configForm.serviceFeePerNight} onChange={e => setConfigForm(c => ({ ...c, serviceFeePerNight: e.target.value }))} /></label>
-          <label>Hoa hồng sàn (%)<input type="number" min="0" max="50" step="0.5" required value={configForm.platformCommissionPercent} onChange={e => setConfigForm(c => ({ ...c, platformCommissionPercent: e.target.value }))} /></label>
+          <label>Phí dịch vụ / đêm (đ)<input type="number" min="0" max="500000" step="1" required value={configForm.serviceFeePerNight} onChange={e => setConfigForm(c => ({ ...c, serviceFeePerNight: e.target.value }))} /></label>
+          <label>Hoa hồng sàn (%)<input type="number" min="0" max="50" step="0.01" required value={configForm.platformCommissionPercent} onChange={e => setConfigForm(c => ({ ...c, platformCommissionPercent: e.target.value }))} /></label>
           <label>Giờ nhận mặc định<input type="time" required value={configForm.defaultCheckinTime} onChange={e => setConfigForm(c => ({ ...c, defaultCheckinTime: e.target.value }))} /></label>
           <label>Giờ trả mặc định<input type="time" required value={configForm.defaultCheckoutTime} onChange={e => setConfigForm(c => ({ ...c, defaultCheckoutTime: e.target.value }))} /></label>
           <label>Đệm dọn phòng (phút)<input type="number" min="0" max="720" required value={configForm.cleaningBufferMinutes} onChange={e => setConfigForm(c => ({ ...c, cleaningBufferMinutes: e.target.value }))} /></label>
@@ -2480,14 +2543,14 @@ function AdminPage() {
       <h2>Quản lý Voucher ({adminVouchers.data?.length || 0})</h2>
       <form className="form-card admin-config-form" style={{ marginBottom: 14 }} onSubmit={saveVoucher}>
         <div className="form-grid">
-          <label>Mã voucher (4–24 ký tự)<input required maxLength="24" placeholder="VD: SUMMER15" value={voucherForm.code} onChange={e => setVoucherForm(v => ({ ...v, code: e.target.value.toUpperCase() }))} /></label>
+          <label>Mã voucher (4–24 ký tự)<input required maxLength="24" disabled={editingVoucherHasRedemptions} title={editingVoucherHasRedemptions ? 'Không thể đổi mã của voucher đã có lịch sử sử dụng.' : ''} placeholder="VD: SUMMER15" value={voucherForm.code} onChange={e => setVoucherForm(v => ({ ...v, code: e.target.value.toUpperCase() }))} /></label>
           <label>Tiêu đề<input required maxLength="120" placeholder="Giảm 15% đặt phòng" value={voucherForm.title} onChange={e => setVoucherForm(v => ({ ...v, title: e.target.value }))} /></label>
           <label>Loại giảm<select value={voucherForm.discountType} onChange={e => setVoucherForm(v => ({ ...v, discountType: e.target.value }))}>
             <option value="percent">Theo phần trăm (tối đa 50%)</option>
             <option value="fixed">Số tiền cố định (đ)</option>
           </select></label>
           <label>Giá trị giảm<input type="number" min="1" max={voucherForm.discountType === 'percent' ? 50 : 100000000} required value={voucherForm.discountValue} onChange={e => setVoucherForm(v => ({ ...v, discountValue: e.target.value }))} /></label>
-          <label>Giảm tối đa (đ, trống = không trần)<input type="number" min="0" value={voucherForm.maxDiscountAmount} onChange={e => setVoucherForm(v => ({ ...v, maxDiscountAmount: e.target.value }))} /></label>
+          <label>Giảm tối đa (đ, trống = không trần)<input type="number" min="1" value={voucherForm.maxDiscountAmount} onChange={e => setVoucherForm(v => ({ ...v, maxDiscountAmount: e.target.value }))} /></label>
           <label>Đơn tối thiểu (đ)<input type="number" min="0" value={voucherForm.minOrderValue} onChange={e => setVoucherForm(v => ({ ...v, minOrderValue: e.target.value }))} /></label>
           <label>Hiệu lực từ<input type="date" required value={voucherForm.validFrom} onChange={e => setVoucherForm(v => ({ ...v, validFrom: e.target.value }))} /></label>
           <label>Hiệu lực đến<input type="date" required value={voucherForm.validTo} onChange={e => setVoucherForm(v => ({ ...v, validTo: e.target.value }))} /></label>

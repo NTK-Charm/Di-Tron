@@ -5,7 +5,7 @@ const { logSecurityEvent } = require('../services/auditLogger');
 const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const SINGLE_EMAIL_REGEX = /^[^\s@,;\r\n<>()]+@[^\s@,;\r\n<>()]+\.[^\s@,;\r\n<>()]{2,}$/;
 const SAFE_DATA_IMAGE_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i;
-const SENSITIVE_READ_PATTERN = /^\/api\/(orders|auth\/users|auth\/me)/;
+const SENSITIVE_READ_PATTERN = /^\/api\/(orders|auth\/users|auth\/me)/i;
 
 function escapeRegex(value) {
   return String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -88,7 +88,7 @@ function attachRequestContext(req, res, next) {
 
   res.on('finish', () => {
     const cleanPath = (req.originalUrl || req.url || '').split('?')[0];
-    if (!cleanPath.startsWith('/api/')) return;
+    if (!cleanPath.toLowerCase().startsWith('/api/')) return;
 
     const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method);
     const isError = res.statusCode >= 400;
@@ -160,6 +160,13 @@ const orderLimiter = createRateLimiter({
   message: 'Bạn thao tác đặt phòng quá nhanh. Vui lòng thử lại sau ít phút.',
 });
 
+const voucherValidateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.RATE_LIMIT_VOUCHER_MAX) || 30,
+  name: 'voucher_validate',
+  message: 'Bạn kiểm tra mã giảm giá quá nhiều lần. Vui lòng thử lại sau ít phút.',
+});
+
 function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err);
 
@@ -199,5 +206,6 @@ module.exports = {
   apiLimiter,
   authLimiter,
   orderLimiter,
+  voucherValidateLimiter,
   errorHandler,
 };
