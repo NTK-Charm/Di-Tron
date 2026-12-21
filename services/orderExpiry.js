@@ -2,6 +2,8 @@ const Order = require('../models/Order');
 const { withStayAndVoucherLock } = require('./lockService');
 const { releaseVoucherForOrder } = require('./voucherService');
 const { logSecurityEvent } = require('./auditLogger');
+const { getSystemConfig } = require('./configService');
+const { sendOrderStatusEmail } = require('./mailService');
 
 let inFlightExpiry = null;
 
@@ -70,6 +72,18 @@ async function runExpirySweep() {
         target: { type: 'order', id: order.orderCode || String(order._id) },
         detail: { message: err?.message || 'Unknown expiry error' },
       });
+    }
+  }
+
+  if (expiredOrders.length > 0) {
+    let config = {};
+    try {
+      config = await getSystemConfig();
+    } catch {
+      config = {};
+    }
+    for (const expiredOrder of expiredOrders) {
+      sendOrderStatusEmail(expiredOrder, 'expired', config);
     }
   }
 

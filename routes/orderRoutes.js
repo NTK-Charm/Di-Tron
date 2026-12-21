@@ -844,7 +844,9 @@ router.put('/:id/refund', requireAuth, requireRole('owner', 'admin'), async (req
       target: orderTarget,
       detail: { amount: order.total, paymentMethod: order.paymentMethod },
     });
-
+        const config = await getSystemConfig();
+    sendOrderStatusEmail(order, 'refunded', config);
+    
     res.json({ success: true, order, message: `Đã xác nhận hoàn tiền cho đơn ${order.orderCode}.` });
   } catch (error) {
     next(error);

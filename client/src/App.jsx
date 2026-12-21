@@ -61,6 +61,7 @@ const ORDER_STATUS_LABELS = {
   confirmed: 'Đã xác nhận',
   cancelled: 'Đã hủy',
   completed: 'Đã hoàn thành',
+  expired: 'Đã hết hạn giữ chỗ',
 };
 const PAYMENT_STATUS_LABELS = {
   unpaid: 'Chưa thanh toán',
@@ -363,6 +364,50 @@ function Page({ title, children, className = '' }) {
 function Notice({ error, children }) {
   return error ? <div className="notice error">{error}</div> : children || null;
 }
+function HoldCountdown({ expiresAt, label = 'Hạn giữ chỗ', onExpire }) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const expiredFiredRef = useRef('');
+  const onExpireRef = useRef(onExpire);
+
+  useEffect(() => {
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
+
+  const expiresMs = expiresAt ? new Date(expiresAt).getTime() : NaN;
+  const remainingMs = Number.isFinite(expiresMs) ? expiresMs - nowMs : NaN;
+  const isExpired = Number.isFinite(remainingMs) && remainingMs <= 0;
+
+  useEffect(() => {
+    if (!Number.isFinite(expiresMs) || expiresMs <= Date.now()) return undefined;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [expiresMs]);
+
+  useEffect(() => {
+    if (!isExpired || !expiresAt || !onExpireRef.current) return undefined;
+    const key = String(expiresAt);
+    if (expiredFiredRef.current === key) return undefined;
+    expiredFiredRef.current = key;
+    const timer = window.setTimeout(() => onExpireRef.current?.(), 1500);
+    return () => window.clearTimeout(timer);
+  }, [isExpired, expiresAt]);
+
+  if (!Number.isFinite(expiresMs)) return null;
+  const totalSec = Math.max(0, Math.floor(remainingMs / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  const countdownText = hours > 0
+    ? `${hours} giờ ${String(minutes).padStart(2, '0')} phút ${String(seconds).padStart(2, '0')} giây`
+    : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+  return <p className={`order-hold-timer${isExpired ? ' is-expired' : ''}`} role="status">
+    {isExpired
+      ? `${label}: đã hết hạn lúc ${formattedDateTime(expiresAt)}`
+      : `${label}: còn ${countdownText} · hết hạn lúc ${formattedDateTime(expiresAt)}`}
+  </p>;
+}
+
 
 function StayCard({ stay, searchQuery = '' }) {
   return <article className="stay-card">
@@ -1193,9 +1238,11 @@ function BookingPage() {
         setPendingOrders(null);
       } else {
         setConfirmation({
+          orders: created,
           orderCodes: created.map(order => order?.orderCode).filter(Boolean),
           paymentNote,
         });
+
         setShowConfirmation(true);
         setPendingOrders(null);
       }
@@ -1212,6 +1259,16 @@ function BookingPage() {
     if (!event.currentTarget.reportValidity()) return;
     if (!checkDateAvailability()) return;
     const form = new FormData(event.currentTarget);
+        if (form.get('invoiceRequested') === 'on') {
+      const companyName = String(form.get('invoiceCompanyName') || '').trim();
+      const taxCode = String(form.get('invoiceTaxCode') || '').trim();
+      const address = String(form.get('invoiceAddress') || '').trim();
+      const invoiceEmail = String(form.get('invoiceEmail') || '').trim();
+      if (!companyName || !taxCode || !address || !invoiceEmail) {
+        setError('Vui lòng nhập đầy đủ thông tin xuất hóa đơn VAT.');
+        return;
+      }
+    }
     const orderPayloads = buildOrderPayloads(form);
     if (paymentMethod === 'Chuyển khoản ngân hàng') {
       setTransferReference(bookingOrderId);
@@ -1343,7 +1400,8 @@ function BookingPage() {
                 <label>Tên công ty / người mua<input name="invoiceCompanyName" maxLength="150" required /></label>
                 <label>Mã số thuế<input name="invoiceTaxCode" maxLength="30" required /></label>
                 <label>Địa chỉ xuất hóa đơn<input name="invoiceAddress" maxLength="250" required /></label>
-                <label>Email nhận hóa đơn<input name="invoiceEmail" type="email" maxLength="150" required /></label>
+               <label>Email nhận hóa đơn<input name="invoiceEmail" type="email" maxLength="150" defaultValue={user?.email || ''} required /></label>
+
               </>}
             </div>
           </section>
@@ -1353,6 +1411,12 @@ function BookingPage() {
             <label className="payment-choice"><input type="radio" name="paymentMethod" value="Thanh toán khi nhận phòng (COD)" checked={paymentMethod === 'Thanh toán khi nhận phòng (COD)'} onChange={event => setPaymentMethod(event.target.value)} /> Thanh toán khi nhận phòng (COD)</label>
             <label className="payment-choice"><input type="radio" name="paymentMethod" value="Thanh toán sandbox" checked={paymentMethod === 'Thanh toán sandbox'} onChange={event => setPaymentMethod(event.target.value)} /> Thẻ thanh toán sandbox <span>· giao dịch giả lập</span></label>
             <p className="muted small">Chuyển khoản giữ chỗ tối đa {pendingHoldMinutes} phút; COD chờ chủ nhà duyệt tối đa {codHoldHours} giờ (không quá giờ nhận phòng). Thẻ sandbox xác nhận thanh toán ngay.</p>
+                        <div className="notice order-policy-note">
+              <strong>Chính sách hủy:</strong> Bạn có thể tự hủy đơn trước giờ nhận phòng
+              {stayRows[0]?.schedule?.checkin ? ` (${stayRows[0].schedule.checkin} · ${stayRows[0].schedule.checkinTime || defaultCheckinTime})` : ` (mặc định ${defaultCheckinTime})`}.
+              Đơn quá hạn giữ chỗ chưa được xác nhận sẽ tự động hết hạn, giải phóng lịch và hoàn lại lượt voucher (nếu có). Nếu đơn đã thanh toán được hủy hợp lệ, hệ thống sẽ chuyển sang trạng thái <strong>Chờ hoàn tiền</strong>.
+            </div>
+
           </section>
           <section className="legacy-booking-section">
             <h2>Mã ưu đãi</h2>
@@ -1367,16 +1431,20 @@ function BookingPage() {
           {stayRows.map(({ item, nights, subtotal: roomSubtotal }, index) => <div className="summary-line" key={`${item.name}-${index}`}><span>{money(item.price)} × {nights} đêm</span><span>{money(roomSubtotal)}</span></div>)}
           <div className="summary-line"><span>Phí dịch vụ ({configState.data ? `${money(serviceFeePerNight)}/đêm` : (configState.error ? 'lỗi tải' : 'đang tải…')})</span><span>{configState.data ? money(serviceFee) : '—'}</span></div>
           {appliedVoucher && <div className="summary-line discount-summary"><span>Mã {appliedVoucher.code}{stayRows.length > 1 && appliedVoucher.stayName ? ` (${appliedVoucher.stayName})` : ''}</span><span>−{money(discount)}</span></div>}
+                    {invoiceRequested && <div className="summary-line"><span>Hóa đơn VAT</span><span>Có yêu cầu</span></div>}
+
           <div className="summary-line total"><span>Tổng cộng</span><strong>{configState.data ? money(total) : '—'}</strong></div>
           <button className="btn full-width" type="submit" form="bookingForm" disabled={isAdminViewer || hasSelfBooking || isSubmitting || ordersState.loading || configState.loading || Boolean(configState.error)}>{isSubmitting ? 'Đang gửi yêu cầu…' : 'Xác nhận đặt phòng'}</button>
           <p className="muted small">Bằng việc đặt chỗ, bạn đồng ý với chính sách lưu trú của chủ nhà (đệm dọn phòng {cleaningBufferMinutes} phút).</p>
         </aside>
       </div>
     </Page>
-    {pendingOrders && <div className="booking-modal-backdrop"><section className="booking-confirmation-dialog bank-transfer-dialog" role="dialog" aria-modal="true" aria-labelledby="bankTransferTitle">
+       {pendingOrders && <div className="booking-modal-backdrop"><section className="booking-confirmation-dialog bank-transfer-dialog" role="dialog" aria-modal="true" aria-labelledby="bankTransferTitle">
       <h2 id="bankTransferTitle">Quét mã để chuyển khoản</h2>
       <p>Vui lòng chuyển đúng số tiền và nội dung bên dưới.</p>
-      <p className="muted">Chọn ngày nhận phòng và trả phòng để tạo mã QR đúng số tiền.</p>
+      <p className="order-hold-timer" role="status">
+        Giữ chỗ tối đa {pendingHoldMinutes} phút sau khi gửi yêu cầu (không quá giờ nhận phòng).
+      </p>
       {!qrError && <img src={qrUrl} alt={`Mã QR chuyển khoản ${BANK_CONFIG.bankName}`} onError={() => setQrError(true)} />}
       {qrError && <p className="notice">Không tải được mã QR. Bạn vẫn có thể chuyển khoản thủ công theo thông tin bên dưới.</p>}
       <div className="bank-transfer-details">
@@ -1385,7 +1453,19 @@ function BookingPage() {
         <p>Số tiền: <strong>{money(total)}</strong></p>
         <p>Nội dung: <strong>DITRON {transferReference}</strong></p>
       </div>
-      <p className="muted small">Sau khi chuyển, hãy báo đã chuyển khoản. Việc này chưa xác minh tiền đã vào tài khoản.</p>
+      {pendingOrders[0]?.invoiceRequested && pendingOrders[0]?.invoiceInfo && (
+        <div className="order-invoice-box">
+          <strong>Thông tin xuất hóa đơn VAT</strong>
+          <p>{pendingOrders[0].invoiceInfo.companyName} · MST: {pendingOrders[0].invoiceInfo.taxCode}</p>
+          <p>{pendingOrders[0].invoiceInfo.address}</p>
+          <p>Email: {pendingOrders[0].invoiceInfo.email}</p>
+        </div>
+      )}
+      <p className="muted small order-policy-note">
+        <strong>Chính sách hủy:</strong> Tự hủy trước giờ nhận phòng
+        {stayRows[0]?.schedule?.checkin ? ` (${stayRows[0].schedule.checkin} · ${stayRows[0].schedule.checkinTime || defaultCheckinTime})` : ''}.
+        Sau khi bấm &ldquo;Tôi đã chuyển khoản&rdquo;, đơn sẽ chờ đối soát thủ công; nếu quá {pendingHoldMinutes} phút chưa xác nhận, đơn tự chuyển sang trạng thái hết hạn giữ chỗ.
+      </p>
       {error && <Notice error={error} />}
       <div className="booking-confirmation-actions">
         <button className="btn btn-outline" type="button" disabled={isSubmitting} onClick={() => { setPendingOrders(null); setError(''); }}>Quay lại</button>
@@ -1396,12 +1476,26 @@ function BookingPage() {
       <div className="booking-confirmation-icon" aria-hidden="true">✓</div>
       <h2 id="confirmationTitle">{confirmation?.paymentNote ? 'Đã ghi nhận yêu cầu đặt phòng' : paymentMethod === 'Thanh toán khi nhận phòng (COD)' ? 'Đã gửi yêu cầu đặt phòng!' : 'Đặt phòng thành công!'}</h2>
       {confirmation?.orderCodes.map(code => <p key={code}>Mã đơn <strong>{code}</strong></p>)}
+      {(confirmation?.orders || [])
+        .filter(order => order?.status === 'pending' && order?.expiresAt)
+        .map(order => (
+          <HoldCountdown
+            key={order._id || order.orderCode}
+            expiresAt={order.expiresAt}
+            label={`Hạn giữ chỗ (${order.orderCode || 'đơn'})`}
+          />
+        ))}
+      {confirmation?.orders?.some(order => order?.invoiceRequested) && (
+        <p className="muted small">Đã lưu kèm yêu cầu xuất hóa đơn VAT trong chi tiết đơn.</p>
+      )}
       {confirmation?.paymentNote && <p className="confirmation-payment-note">{confirmation.paymentNote}</p>}
+      <p className="muted small">Bạn có thể tự hủy đơn trước giờ nhận phòng trong mục <strong>Đơn của tôi</strong>.</p>
       <div className="booking-confirmation-actions">
         <Link className="btn btn-outline" to="/" onClick={() => setShowConfirmation(false)}>Quay về trang chủ</Link>
         <Link className="btn" to="/orders" onClick={() => setShowConfirmation(false)}>Xem chuyến đi của tôi</Link>
       </div>
     </section></div>}
+
   </>;
 }
 
@@ -1705,31 +1799,40 @@ function OrdersPage() {
   const [copiedCode, setCopiedCode] = useState(false);
   const state = useLoad(async () => user?.email ? (await api.getOrders({ guestEmail: user.email })).orders : [], [user?.email, refresh]);
   const staysState = useLoad(async () => (await api.getStays()).stays, []);
+  const configState = useLoad(async () => (await api.getConfig()).config, []);
+  const defaultCheckinTime = configState.data?.defaultCheckinTime || '14:00';
+  const defaultCheckoutTime = configState.data?.defaultCheckoutTime || '11:00';
   const todayKey = localDateKey(new Date());
   const orders = state.data || [];
+  const activeSelectedOrder = selectedOrder
+    ? (orders.find(item => item._id === selectedOrder._id) || selectedOrder)
+    : null;
   const statusLabels = ORDER_STATUS_LABELS;
   const filters = [
     { id: 'all', label: 'Tất cả' },
     { id: 'upcoming', label: 'Sắp tới' },
     { id: 'history', label: 'Lịch sử' },
     { id: 'cancelled', label: 'Đã hủy' },
+    { id: 'expired', label: 'Hết hạn' },
   ];
   useEffect(() => {
     setCopiedCode(false);
-    if (!selectedOrder) return;
+    if (!activeSelectedOrder) return undefined;
     const onKeyDown = event => {
       if (event.key === 'Escape') setSelectedOrder(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedOrder]);
+  }, [activeSelectedOrder?._id]);
   const visibleOrders = orders.filter(order => {
     const cancelled = ['cancelled', 'Đã hủy'].includes(order.status);
     const completed = ['completed', 'Đã hoàn thành'].includes(order.status);
+    const expired = order.status === 'expired';
     const checkout = order.checkout || order.departure || '';
     if (filter === 'cancelled') return cancelled;
-    if (filter === 'history') return completed || (!cancelled && checkout && checkout < todayKey);
-    if (filter === 'upcoming') return !cancelled && !completed && (!checkout || checkout >= todayKey);
+    if (filter === 'expired') return expired;
+    if (filter === 'history') return completed || (!cancelled && !expired && checkout && checkout < todayKey);
+    if (filter === 'upcoming') return !cancelled && !completed && !expired && (!checkout || checkout >= todayKey);
     return true;
   });
   const orderStayDetails = order => {
@@ -1760,7 +1863,7 @@ function OrdersPage() {
     {!user && <div className="notice">Đăng nhập để xem đơn đặt phòng của bạn. <Link to="/account">Đăng nhập</Link></div>}
     {state.error && <Notice error={state.error} />}
     {!state.loading && user && orders.length > 0 && <div className="orders-toolbar">
-      <p className="muted">Theo dõi chuyến đi, thông tin lưu trú và lịch sử đặt phòng.</p>
+      <p className="muted">Theo dõi hạn giữ chỗ, chính sách hủy trước giờ nhận phòng, hoàn tiền và hóa đơn VAT.</p>
       <div className="order-filters" role="tablist" aria-label="Lọc đơn đặt phòng">
         {filters.map(option => <button key={option.id} type="button" role="tab" aria-selected={filter === option.id}
           className={filter === option.id ? 'active' : ''} onClick={() => setFilter(option.id)}>{option.label}</button>)}
@@ -1774,22 +1877,35 @@ function OrdersPage() {
       const stayId = stay.stayId || stay._id || order.stayId;
       const cancelled = ['cancelled', 'Đã hủy'].includes(order.status);
       const completed = ['completed', 'Đã hoàn thành'].includes(order.status);
-      const checkinAt = bookingMinutes(order.checkin || order.arrival || '', order.checkinTime || '14:00');
-      const canCancel = !cancelled && !completed && (!Number.isFinite(checkinAt) || nowVietnamMinutes() < checkinAt);
+      const expired = order.status === 'expired';
+      const orderCheckinTime = order.checkinTime || defaultCheckinTime;
+      const checkinAt = bookingMinutes(order.checkin || order.arrival || '', orderCheckinTime);
+      const isPastCheckin = !cancelled && !completed && !expired && Number.isFinite(checkinAt) && nowVietnamMinutes() >= checkinAt;
+      const canCancel = !cancelled && !completed && !expired && !isPastCheckin;
       const statusLabel = statusLabels[order.status] || order.status;
       const payStatusLabel = PAYMENT_STATUS_LABELS[order.paymentStatus] || '';
       return <article className="order-card customer-order-card" key={order._id}>
         {stay.image ? <img className="order-stay-image" src={stay.image} alt={stay.name || order.stayName} /> : <div className="order-stay-image order-stay-placeholder">Đi Trốn</div>}
         <div className="order-card-main">
-          <p className="order-code">{order.orderCode || order._id}</p>
+          <p className="order-code">{order.orderCode || order._id}{order.invoiceRequested ? ' · Có yêu cầu VAT' : ''}</p>
           <h2>{order.stayName}</h2>
           <p>Đặt lúc {formattedDateTime(order.createdAt)}</p>
           <p>{stay.place || 'Địa điểm chưa lưu'} · {order.checkin || order.arrival} → {order.checkout || order.departure} · {order.nights || 1} đêm</p>
           <p>{order.guests || 'Số khách chưa lưu'} · {order.rooms || 1} phòng</p>
+          {order.status === 'pending' && order.expiresAt && (
+            <HoldCountdown
+              expiresAt={order.expiresAt}
+              onExpire={() => setRefresh(value => value + 1)}
+            />
+          )}
+          {isPastCheckin && (
+            <p className="muted small">Đã đến/qua giờ nhận phòng ({orderCheckinTime}) — liên hệ chủ nhà nếu cần hỗ trợ hủy.</p>
+          )}
         </div>
         <div className="order-meta">
-          <strong>{money(order.total)}</strong><span className={`status status-${order.status}`}>{statusLabel}</span>
-          {payStatusLabel && <small className="muted">{payStatusLabel}</small>}
+          <strong>{money(order.total)}</strong>
+          <span className={`status status-${order.status}`}>{statusLabel}</span>
+          {payStatusLabel && <small className={`pay-status pay-status-${order.paymentStatus}`}>{payStatusLabel}</small>}
           <div className="order-actions">
             <button className="text-button" type="button" onClick={() => setSelectedOrder(order)}>Chi tiết</button>
             {completed && stayId && <Link className="text-button" to={`/stay/${stayId}#reviews`}>Đánh giá</Link>}
@@ -1798,12 +1914,17 @@ function OrdersPage() {
         </div>
       </article>;
     })}</div>
-    {selectedOrder && (() => {
-      const stay = orderStayDetails(selectedOrder);
-      const stayId = stay.stayId || stay._id || selectedOrder.stayId;
-      const orderCode = selectedOrder.orderCode || selectedOrder._id;
-      const hostContact = [stay.ownerName, selectedOrder.ownerEmail || stay.ownerEmail].filter(Boolean).join(' · ');
-      const paymentStatus = PAYMENT_STATUS_LABELS[selectedOrder.paymentStatus] || selectedOrder.paymentStatus || 'Chưa cập nhật';
+    {activeSelectedOrder && (() => {
+      const stay = orderStayDetails(activeSelectedOrder);
+      const stayId = stay.stayId || stay._id || activeSelectedOrder.stayId;
+      const orderCode = activeSelectedOrder.orderCode || activeSelectedOrder._id;
+      const hostContact = [stay.ownerName, activeSelectedOrder.ownerEmail || stay.ownerEmail].filter(Boolean).join(' · ');
+      const paymentStatus = PAYMENT_STATUS_LABELS[activeSelectedOrder.paymentStatus] || activeSelectedOrder.paymentStatus || 'Chưa cập nhật';
+      const orderCheckinTime = activeSelectedOrder.checkinTime || defaultCheckinTime;
+      const orderCheckoutTime = activeSelectedOrder.checkoutTime || defaultCheckoutTime;
+      const orderCheckinAt = bookingMinutes(activeSelectedOrder.checkin || activeSelectedOrder.arrival || '', orderCheckinTime);
+      const isSelectedClosed = ['cancelled', 'Đã hủy', 'completed', 'Đã hoàn thành', 'expired'].includes(activeSelectedOrder.status);
+      const isSelectedPastCheckin = !isSelectedClosed && Number.isFinite(orderCheckinAt) && nowVietnamMinutes() >= orderCheckinAt;
       return <div className="booking-modal-backdrop" onClick={event => {
         if (event.target === event.currentTarget) setSelectedOrder(null);
       }}>
@@ -1816,23 +1937,65 @@ function OrdersPage() {
             </button>
           </div>
           <h2 id="orderDetailTitle">{stay.name}</h2>
+          {activeSelectedOrder.status === 'pending' && activeSelectedOrder.expiresAt && (
+            <HoldCountdown expiresAt={activeSelectedOrder.expiresAt} />
+          )}
+          {activeSelectedOrder.paymentStatus === 'refund_pending' && (
+            <div className="notice order-policy-note">Đơn đang ở trạng thái <strong>Chờ hoàn tiền</strong>. Chủ nhà hoặc quản trị viên sẽ xác nhận sau khi hoàn tất chuyển khoản lại.</div>
+          )}
           {stay.image && <img className="order-detail-image" src={stay.image} alt={stay.name} />}
           <div className="order-detail-grid">
-            <div><span>Trạng thái đơn</span><strong>{statusLabels[selectedOrder.status] || selectedOrder.status}</strong></div>
+            <div><span>Trạng thái đơn</span><strong><span className={`status status-${activeSelectedOrder.status}`}>{statusLabels[activeSelectedOrder.status] || activeSelectedOrder.status}</span></strong></div>
+            <div><span>Trạng thái thanh toán</span><strong><span className={`pay-status pay-status-${activeSelectedOrder.paymentStatus || 'unpaid'}`}>{paymentStatus}</span></strong></div>
             <div><span>Địa điểm</span><strong>{stay.place || 'Chưa lưu'}</strong></div>
             <div><span>Loại chỗ nghỉ</span><strong>{stay.type || 'Chưa lưu'}</strong></div>
-            <div><span>Ngày đặt</span><strong>{formattedDateTime(selectedOrder.createdAt)}</strong></div>
-            <div><span>Nhận phòng</span><strong>{selectedOrder.checkin || selectedOrder.arrival} · {selectedOrder.checkinTime || '14:00'}</strong></div>
-            <div><span>Trả phòng</span><strong>{selectedOrder.checkout || selectedOrder.departure} · {selectedOrder.checkoutTime || '11:00'}</strong></div>
-            <div><span>Khách / phòng</span><strong>{selectedOrder.guests || '—'} · {selectedOrder.rooms || 1} phòng</strong></div>
+            <div><span>Ngày đặt</span><strong>{formattedDateTime(activeSelectedOrder.createdAt)}</strong></div>
+            <div><span>Phương thức thanh toán</span><strong>{activeSelectedOrder.paymentMethod || 'Chưa cập nhật'}</strong></div>
+            <div><span>Nhận phòng</span><strong>{activeSelectedOrder.checkin || activeSelectedOrder.arrival} · {orderCheckinTime}</strong></div>
+            <div><span>Trả phòng</span><strong>{activeSelectedOrder.checkout || activeSelectedOrder.departure} · {orderCheckoutTime}</strong></div>
+            <div><span>Khách / phòng</span><strong>{activeSelectedOrder.guests || '—'} · {activeSelectedOrder.rooms || 1} phòng</strong></div>
             <div><span>Giá mỗi đêm</span><strong>{stay.price ? `${money(stay.price)} / đêm` : 'Chưa lưu'}</strong></div>
-            <div><span>Thanh toán</span><strong>{selectedOrder.paymentMethod || 'Chưa cập nhật'} · {paymentStatus}</strong></div>
-            <div><span>Tổng thanh toán</span><strong>{money(selectedOrder.total)}</strong></div>
-            {selectedOrder.voucherCode && <div><span>Voucher đã dùng</span><strong>{selectedOrder.voucherCode} · giảm {money(selectedOrder.discountAmount)}</strong></div>}
-            <div><span>Người đặt</span><strong>{selectedOrder.guestName} · {selectedOrder.guestEmail}</strong></div>
-            {selectedOrder.phone && <div><span>Số điện thoại</span><strong>{selectedOrder.phone}</strong></div>}
+            {activeSelectedOrder.roomSubtotal != null && <div><span>Tiền phòng</span><strong>{money(activeSelectedOrder.roomSubtotal)}</strong></div>}
+            {activeSelectedOrder.serviceFee != null && <div><span>Phí dịch vụ</span><strong>{money(activeSelectedOrder.serviceFee)}</strong></div>}
+            {activeSelectedOrder.voucherCode && <div><span>Voucher đã dùng</span><strong>{activeSelectedOrder.voucherCode} · giảm {money(activeSelectedOrder.discountAmount)}</strong></div>}
+            <div><span>Tổng thanh toán</span><strong>{money(activeSelectedOrder.total)}</strong></div>
+            {activeSelectedOrder.status === 'pending' && activeSelectedOrder.expiresAt && (
+              <div><span>Hạn giữ chỗ</span><strong>{formattedDateTime(activeSelectedOrder.expiresAt)}</strong></div>
+            )}
+            {activeSelectedOrder.status === 'expired' && (activeSelectedOrder.expiredAt || activeSelectedOrder.expiresAt) && (
+              <div><span>Thời điểm hết hạn</span><strong>{formattedDateTime(activeSelectedOrder.expiredAt || activeSelectedOrder.expiresAt)}</strong></div>
+            )}
+            {activeSelectedOrder.cancelledAt && (
+              <div><span>Thời điểm hủy</span><strong>{formattedDateTime(activeSelectedOrder.cancelledAt)}</strong></div>
+            )}
+            {activeSelectedOrder.paymentStatus === 'refunded' && activeSelectedOrder.refundedAt && (
+              <div><span>Thời điểm hoàn tiền</span><strong>{formattedDateTime(activeSelectedOrder.refundedAt)}</strong></div>
+            )}
+            <div><span>Người đặt</span><strong>{activeSelectedOrder.guestName} · {activeSelectedOrder.guestEmail}</strong></div>
+            {activeSelectedOrder.phone && <div><span>Số điện thoại</span><strong>{activeSelectedOrder.phone}</strong></div>}
             {hostContact && <div><span>Liên hệ chủ nhà</span><strong>{hostContact}</strong></div>}
-            {selectedOrder.note && <div className="order-detail-full"><span>Ghi chú</span><strong>{selectedOrder.note}</strong></div>}
+            <div className="order-detail-full">
+              <span>Chính sách hủy</span>
+              <strong>
+                {isSelectedPastCheckin
+                  ? `Đã đến hoặc qua giờ nhận phòng (${activeSelectedOrder.checkin || activeSelectedOrder.arrival} · ${orderCheckinTime}), bạn không thể tự hủy đơn. Vui lòng liên hệ chủ nhà.`
+                  : `Khách được tự hủy trước giờ nhận phòng (${activeSelectedOrder.checkin || activeSelectedOrder.arrival} · ${orderCheckinTime}). Đơn quá hạn giữ chỗ chưa được xác nhận sẽ tự động chuyển sang hết hạn.`}
+              </strong>
+            </div>
+            <div className="order-detail-full">
+              <span>Hóa đơn VAT</span>
+              {activeSelectedOrder.invoiceRequested && activeSelectedOrder.invoiceInfo ? (
+                <div className="order-invoice-box">
+                  <p>Đơn vị / người mua: <strong>{activeSelectedOrder.invoiceInfo.companyName}</strong></p>
+                  <p>Mã số thuế: <strong>{activeSelectedOrder.invoiceInfo.taxCode}</strong></p>
+                  <p>Địa chỉ: <strong>{activeSelectedOrder.invoiceInfo.address}</strong></p>
+                  <p>Email nhận hóa đơn: <strong>{activeSelectedOrder.invoiceInfo.email}</strong></p>
+                </div>
+              ) : (
+                <strong>Không yêu cầu</strong>
+              )}
+            </div>
+            {activeSelectedOrder.note && <div className="order-detail-full"><span>Ghi chú</span><strong>{activeSelectedOrder.note}</strong></div>}
             {stay.features && <div className="order-detail-full"><span>Tiện nghi / mô tả</span><strong>{stay.features}</strong></div>}
           </div>
           <div className="booking-confirmation-actions">
@@ -1844,6 +2007,8 @@ function OrdersPage() {
     })()}
   </Page>;
 }
+
+  
 
 function VouchersPage() {
   const user = useCurrentUser();
@@ -2207,7 +2372,8 @@ function OwnerPage() {
             </div> : order.status === 'confirmed' ? <div className="owner-row-actions">
               <button className="text-button" type="button" onClick={() => changeStatus(order, 'completed')}>Hoàn thành</button>
               <button className="text-button danger-text" type="button" onClick={() => changeStatus(order, 'cancelled')}>Hủy đơn</button>
-            </div> : order.status === 'cancelled' && order.paymentStatus === 'refund_pending' ? <div className="owner-row-actions">
+            </div> :['cancelled', 'expired'].includes(order.status) && order.paymentStatus === 'refund_pending'
+ ? <div className="owner-row-actions">
               <button className="text-button" type="button" onClick={() => markRefunded(order)}>Đã hoàn tiền</button>
             </div> : '—'}</td>
           </tr>)}
