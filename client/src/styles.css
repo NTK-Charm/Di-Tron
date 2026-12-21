@@ -1718,3 +1718,59 @@ input[readonly] {
     transition-duration: 0.01ms !important;
   }
 }
+/* T015a: Expired / Refund badges, hold countdown, cancellation policy & VAT box */
+.status-expired { background: #e5e7eb; color: #374151; }
+
+.pay-status {
+  display: inline-block;
+  border-radius: 4px;
+  padding: 2px 8px;
+  background: var(--surface-subtle);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pay-status-paid { background: var(--ok-bg); color: var(--ok-fg); }
+.pay-status-reported_pending_verification { background: var(--warn-bg); color: var(--warn-fg); }
+.pay-status-refund_pending { background: var(--warn-bg); color: var(--warn-fg); }
+.pay-status-refunded { background: var(--info-bg); color: var(--info-fg); }
+.pay-status-unpaid,
+.pay-status-not_required { background: var(--surface-subtle); color: var(--muted); }
+
+.order-hold-timer {
+  margin: 4px 0 0;
+  padding: 6px 10px;
+  border-radius: var(--radius);
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.order-hold-timer.is-expired {
+  background: var(--surface-subtle);
+  color: var(--ink-soft);
+}
+
+.order-policy-note {
+  margin: 10px 0;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+
+.order-invoice-box {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  text-align: left;
+  font-size: var(--text-sm);
+}
+.order-invoice-box p {
+  margin: 0;
+  color: var(--ink-soft);
+}

@@ -5,6 +5,15 @@ const { logSecurityEvent } = require('./auditLogger');
 let cachedTransporter = null;
 let cachedAuthKey = '';
 
+const PAYMENT_STATUS_LABELS = {
+  unpaid: 'Chưa thanh toán',
+  reported_pending_verification: 'Chờ đối soát',
+  paid: 'Đã thanh toán',
+  refund_pending: 'Chờ hoàn tiền',
+  refunded: 'Đã hoàn tiền',
+  not_required: 'Không yêu cầu thanh toán trước',
+};
+
 const escapeHtml = (value = '') =>
   String(value)
     .replace(/&/g, '&amp;')
@@ -15,6 +24,13 @@ const escapeHtml = (value = '') =>
 
 const formatCurrency = (amount) =>
   `${new Intl.NumberFormat('vi-VN').format(Number(amount) || 0)} đ`;
+
+const formatDateTimeVN = (value) => {
+  const date = value ? new Date(value) : null;
+  return date && Number.isFinite(date.getTime())
+    ? date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+    : '';
+};
 
 const getTransporter = () => {
   const user = (process.env.MAIL_USER || '').trim();
@@ -46,11 +62,15 @@ const buildEmailContent = (order, eventType, defaults = {}) => {
   const rooms = Number(order.rooms) || 1;
   const guests = order.guests || '2 khách';
   const paymentMethod = order.paymentMethod || 'Chưa cập nhật';
+  const paymentStatusLabel = PAYMENT_STATUS_LABELS[order.paymentStatus] || '';
   const totalFormatted = formatCurrency(order.total);
   const voucherCode = order.voucherCode || '';
   const discountAmount = Number(order.discountAmount) || 0;
   const note = order.note || '';
   const ownerEmail = order.ownerEmail || '';
+  const expiresAtLabel = formatDateTimeVN(order.expiresAt);
+  const expiredAtLabel = formatDateTimeVN(order.expiredAt || order.expiresAt);
+  const refundedAtLabel = formatDateTimeVN(order.refundedAt);
 
   const templates = {
     created: order.status === 'pending'
@@ -58,7 +78,9 @@ const buildEmailContent = (order, eventType, defaults = {}) => {
           subject: `[Đi Trốn] Đã tiếp nhận đơn ${code} (chờ xác nhận)`,
           heading: 'Đặt phòng thành công — đang chờ xác nhận',
           color: '#d97706',
-          intro: 'Đi Trốn đã tiếp nhận yêu cầu đặt phòng của bạn. Đơn đang chờ chủ nhà / quản trị viên đối soát thanh toán và duyệt đơn.',
+          intro: expiresAtLabel
+            ? `Đi Trốn đã tiếp nhận yêu cầu đặt phòng của bạn. Đơn được giữ chỗ đến ${expiresAtLabel} để chờ chủ nhà / quản trị viên đối soát và duyệt đơn.`
+            : 'Đi Trốn đã tiếp nhận yêu cầu đặt phòng của bạn. Đơn đang chờ chủ nhà / quản trị viên đối soát thanh toán và duyệt đơn.',
           statusLabel: 'Chờ xác nhận',
         }
       : {
@@ -88,8 +110,26 @@ const buildEmailContent = (order, eventType, defaults = {}) => {
       subject: `[Đi Trốn] Đơn đặt phòng ${code} đã bị hủy`,
       heading: 'Đơn đặt phòng đã được hủy',
       color: '#dc2626',
-      intro: 'Đơn đặt phòng dưới đây đã được hủy trên hệ thống. Nếu bạn cần hỗ trợ thêm, vui lòng liên hệ chủ nhà hoặc phản hồi lại email này.',
+      intro: order.paymentStatus === 'refund_pending'
+        ? 'Đơn đặt phòng dưới đây đã được hủy. Do đơn đã thanh toán trước, yêu cầu hoàn tiền đang được chuyển sang trạng thái Chờ hoàn tiền để chủ nhà / quản trị viên xử lý.'
+        : 'Đơn đặt phòng dưới đây đã được hủy trên hệ thống. Nếu bạn cần hỗ trợ thêm, vui lòng liên hệ chủ nhà hoặc phản hồi lại email này.',
       statusLabel: 'Đã hủy',
+    },
+    expired: {
+      subject: `[Đi Trốn] Đơn ${code} đã hết hạn giữ chỗ`,
+      heading: 'Đơn đặt phòng đã hết hạn giữ chỗ',
+      color: '#6b7280',
+      intro: voucherCode
+        ? `Đơn đặt phòng không được xác nhận trong thời hạn giữ chỗ nên hệ thống đã tự động giải phóng lịch phòng. Lượt sử dụng mã ưu đãi ${voucherCode} cũng đã được hoàn lại cho bạn.`
+        : 'Đơn đặt phòng không được xác nhận trong thời hạn giữ chỗ nên hệ thống đã tự động giải phóng lịch phòng. Bạn có thể đặt lại nếu vẫn có nhu cầu lưu trú.',
+      statusLabel: 'Đã hết hạn giữ chỗ',
+    },
+    refunded: {
+      subject: `[Đi Trốn] Đã hoàn tiền cho đơn ${code}`,
+      heading: 'Xác nhận đã hoàn tiền',
+      color: '#0f766e',
+      intro: `Đi Trốn xác nhận đã hoàn tiền số tiền ${totalFormatted} cho đơn đặt phòng ${code}. Nếu chưa thấy tiền về tài khoản sau vài ngày làm việc, vui lòng liên hệ chủ nhà hoặc phản hồi lại email này.`,
+      statusLabel: 'Đã hoàn tiền',
     },
   };
 
@@ -105,8 +145,15 @@ const buildEmailContent = (order, eventType, defaults = {}) => {
     ['Trả phòng', `${checkout} · ${checkoutTime}`],
     ['Thời gian & khách', `${nights} đêm · ${rooms} phòng · ${guests}`],
     ['Thanh toán', paymentMethod],
+    ...(paymentStatusLabel ? [['Trạng thái thanh toán', paymentStatusLabel]] : []),
+    ...(eventType === 'created' && order.status === 'pending' && expiresAtLabel ? [['Hạn giữ chỗ', expiresAtLabel]] : []),
+    ...(eventType === 'expired' && expiredAtLabel ? [['Thời điểm hết hạn', expiredAtLabel]] : []),
+    ...(eventType === 'refunded' && refundedAtLabel ? [['Thời điểm hoàn tiền', refundedAtLabel]] : []),
     ...(voucherCode ? [['Voucher', `${voucherCode} (giảm ${formatCurrency(discountAmount)})`]] : []),
     ['Tổng tiền', totalFormatted],
+    ...(order.invoiceRequested && order.invoiceInfo?.companyName
+      ? [['Hóa đơn VAT', `${order.invoiceInfo.companyName} · MST: ${order.invoiceInfo.taxCode}`]]
+      : []),
     ...(ownerEmail ? [['Liên hệ chủ nhà', ownerEmail]] : []),
     ...(note ? [['Ghi chú', note]] : []),
   ];
