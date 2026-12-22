@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const crypto = require('crypto');
 const User = require('../models/User');
 const { publicUser, signUserToken, requireAuth, requireRole } = require('../middleware/auth');
 const { authLimiter, isValidSingleEmail } = require('../middleware/security');
@@ -26,10 +27,13 @@ function validateNewPassword(password, normalizedEmail) {
 // POST /api/auth/register - Đăng ký tài khoản mới
 router.post('/register', authLimiter, async (req, res, next) => {
   try {
-    const { name, email, password, phone, role } = req.body;
+    const { name, email, password, phone, role, consentAccepted } = req.body;
 
     if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') {
       return res.status(400).json({ success: false, message: 'Vui lòng điền đầy đủ họ tên, email và mật khẩu.' });
+    }
+    if (consentAccepted !== true) {
+      return res.status(400).json({ success: false, message: 'Bạn cần đồng ý với Điều khoản và Chính sách bảo vệ dữ liệu cá nhân để đăng ký.' });
     }
 
     const cleanName = name.trim();
@@ -82,6 +86,8 @@ router.post('/register', authLimiter, async (req, res, next) => {
       role: assignedRole,
       isLocked: false,
       tokenVersion: 0,
+      consentAt: new Date(),
+      consentVersion: User.CONSENT_VERSION,
     });
 
     const safeUser = publicUser(user);
@@ -120,6 +126,10 @@ router.post('/login', authLimiter, async (req, res, next) => {
 
     const normalizedEmail = email.trim().toLowerCase();
     const user = await User.findOne({ email: normalizedEmail });
+
+    if (user?.anonymized) {
+      return res.status(401).json({ success: false, message: 'Email hoặc mật khẩu không chính xác.' });
+    }
 
     if (!user) {
       logSecurityEvent({
@@ -264,6 +274,97 @@ router.post('/logout-all', requireAuth, async (req, res, next) => {
       success: true,
       message: 'Đã đăng xuất khỏi mọi thiết bị. Vui lòng đăng nhập lại.',
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT /api/auth/password - Đổi mật khẩu và thu hồi các phiên đăng nhập cũ
+router.put('/password', requireAuth, async (req, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (typeof currentPassword !== 'string' || !currentPassword
+      || typeof newPassword !== 'string' || !newPassword) {
+      return res.status(400).json({ success: false, message: 'Vui lòng cung cấp mật khẩu hiện tại và mật khẩu mới.' });
+    }
+
+    if (!await req.userDoc.matchPassword(currentPassword)) {
+      return res.status(401).json({ success: false, message: 'Mật khẩu hiện tại không chính xác.' });
+    }
+    if (await req.userDoc.matchPassword(newPassword)) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu mới không được trùng với mật khẩu hiện tại.' });
+    }
+
+    const passwordError = validateNewPassword(newPassword, req.userDoc.email);
+    if (passwordError) {
+      return res.status(400).json({ success: false, message: passwordError });
+    }
+
+    req.userDoc.tokenVersion = Number(req.userDoc.tokenVersion || 0) + 1;
+    await User.setPassword(req.userDoc, newPassword);
+
+    logSecurityEvent({
+      event: 'USER_PASSWORD_CHANGED',
+      severity: 'INFO',
+      category: 'AUTH',
+      outcome: 'SUCCESS',
+      actor: { _id: String(req.user._id), role: req.user.role },
+      req,
+      target: { type: 'user', id: String(req.user._id) },
+      detail: { newTokenVersion: req.userDoc.tokenVersion },
+    });
+
+    res.json({ success: true, message: 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại trên các thiết bị khác.' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/auth/account/delete - Ẩn danh tài khoản nhưng giữ nguyên lịch sử đơn hàng
+router.post('/account/delete', requireAuth, async (req, res, next) => {
+  try {
+    const { currentPassword } = req.body;
+    if (typeof currentPassword !== 'string' || !currentPassword) {
+      return res.status(400).json({ success: false, message: 'Vui lòng nhập mật khẩu hiện tại để xác nhận ẩn danh tài khoản.' });
+    }
+    if (!await req.userDoc.matchPassword(currentPassword)) {
+      return res.status(401).json({ success: false, message: 'Mật khẩu hiện tại không chính xác.' });
+    }
+
+    if (req.user.role === 'admin') {
+      const administrators = await User.find({ role: 'admin' });
+      const activeAdministrators = administrators.filter((administrator) => !administrator.anonymized && !administrator.isLocked);
+      if (activeAdministrators.length <= 1) {
+        return res.status(409).json({ success: false, message: 'Không thể ẩn danh tài khoản quản trị viên cuối cùng. Hãy cấp quyền quản trị cho người khác trước.' });
+      }
+    }
+
+    const deletedAt = new Date();
+    const userId = String(req.user._id);
+    req.userDoc.name = 'Người dùng đã xóa';
+    req.userDoc.email = `deleted_${userId}@anonymized.local`;
+    req.userDoc.phone = '';
+    req.userDoc.anonymized = true;
+    req.userDoc.deletedAt = deletedAt;
+    req.userDoc.tokenVersion = Number(req.userDoc.tokenVersion || 0) + 1;
+    if (Object.prototype.hasOwnProperty.call(req.userDoc, 'avatar')) {
+      delete req.userDoc.avatar;
+    }
+    await User.setPassword(req.userDoc, crypto.randomBytes(48).toString('hex'));
+    req.user = { _id: userId, role: req.user.role };
+
+    logSecurityEvent({
+      event: 'USER_ACCOUNT_ANONYMIZED',
+      severity: 'WARN',
+      category: 'AUTH',
+      outcome: 'SUCCESS',
+      actor: { _id: userId, role: req.user.role },
+      req,
+      target: { type: 'user', id: userId },
+      detail: { newTokenVersion: req.userDoc.tokenVersion },
+    });
+
+    res.json({ success: true, message: 'Tài khoản đã được ẩn danh. Các đơn đặt phòng được giữ nguyên.' });
   } catch (error) {
     next(error);
   }

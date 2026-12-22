@@ -57,8 +57,8 @@
 ## Phase 4: Duyệt Chủ nhà (`HostApplication`) & Bảo vệ dữ liệu cá nhân (Luật 91/2025/QH15)
 
 - [ ] **T016** **[Lưu Thi Trung]** Tạo `models/HostApplication.js` (Dual-DB Adapter) + `routes/hostAppRoutes.js` (`guest` gửi đơn `POST /api/host-applications`, xem trạng thái của mình, `admin` duyệt/từ chối kèm lý do → đổi role `owner`, tăng `tokenVersion`, ghi `HOST_APP_*`) và gắn vào `server.js`
-- [ ] **T017** **[Lưu Thi Trung]** Thêm `PUT /api/auth/password` (đổi mật khẩu theo `validateNewPassword`, tự tăng `tokenVersion`, ghi `USER_PASSWORD_CHANGED`) và `POST /api/auth/account/delete` (ẩn danh PII trên `User`, giữ nguyên `Order`, ghi `USER_ACCOUNT_ANONYMIZED`) vào `routes/authRoutes.js` + lưu `consentAt`, `consentVersion` trên `models/User.js`
-- [ ] **T018** **[Lưu Thi Trung]** Cập nhật giao diện: checkbox đồng ý chính sách dữ liệu khi đăng ký (`AccountPage`), form đổi mật khẩu, nút yêu cầu ẩn danh tài khoản, form **Đăng ký trở thành Chủ nhà** (`AccountPage`) và mục **Duyệt yêu cầu Chủ nhà** trong `AdminPage`
+- [x] **T017** **[Lưu Thi Trung]** Thêm `PUT /api/auth/password` (đổi mật khẩu theo `validateNewPassword`, tự tăng `tokenVersion`, ghi `USER_PASSWORD_CHANGED`) và `POST /api/auth/account/delete` (ẩn danh PII trên `User`, giữ nguyên `Order`, ghi `USER_ACCOUNT_ANONYMIZED`) vào `routes/authRoutes.js` + lưu `consentAt`, `consentVersion` trên `models/User.js`
+- [x] **T018** **[Lưu Thi Trung]** Cập nhật giao diện: checkbox đồng ý chính sách dữ liệu khi đăng ký (`AccountPage`), form đổi mật khẩu, nút yêu cầu ẩn danh tài khoản, form **Đăng ký trở thành Chủ nhà** (`AccountPage`) và mục **Duyệt yêu cầu Chủ nhà** trong `AdminPage`
 
 ## Phase 5: Kiểm thử tự động, Vệ sinh log & Nghiệm thu
 

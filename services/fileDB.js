@@ -350,19 +350,28 @@ class FileQuery {
 }
 
 // Tạo Collection Engine cho từng bảng dữ liệu
-function createCollection(filename, isUser = false, uniqueFields = []) {
+function createCollection(filename, isUser = false, uniqueFields = [], conditionalUnique = []) {
   const getItems = () => readJSON(filename);
   const saveItems = (items) => writeJSON(filename, items);
 
   const assertUnique = (items, doc, excludeIndex = -1) => {
-    for (const field of uniqueFields) {
-      const value = doc[field];
-      if (value === undefined || value === null || value === '') continue;
-      const conflict = items.some((item, idx) => (
-        idx !== excludeIndex && item[field] !== undefined && String(item[field]) === String(value)
-      ));
+    const constraints = [
+      ...uniqueFields.map((field) => ({ fields: [field] })),
+      ...conditionalUnique.filter((constraint) => constraint.when(doc)),
+    ];
+    for (const constraint of constraints) {
+      const conflict = items.some((item, idx) => {
+        if (idx === excludeIndex || (constraint.when && !constraint.when(item))) return false;
+        return constraint.fields.every((field) => (
+          doc[field] !== undefined
+          && doc[field] !== null
+          && doc[field] !== ''
+          && item[field] !== undefined
+          && String(item[field]) === String(doc[field])
+        ));
+      });
       if (conflict) {
-        const err = new Error(`Trùng giá trị khóa duy nhất "${field}".`);
+        const err = new Error(`Trùng giá trị khóa duy nhất "${constraint.fields.join(', ')}".`);
         err.code = 11000;
         throw err;
       }
@@ -480,4 +489,7 @@ module.exports = {
   systemConfigs: createCollection('systemConfigs.json', false, ['key']),
   vouchers: createCollection('vouchers.json', false, ['code']),
   voucherRedemptions: createCollection('voucherRedemptions.json', false, ['orderId']),
+  hostApplications: createCollection('hostApplications.json', false, [], [
+    { fields: ['userId'], when: (application) => application.status === 'pending' },
+  ]),
 };

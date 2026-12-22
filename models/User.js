@@ -3,6 +3,8 @@ const bcrypt = require('bcryptjs');
 const { getDBStatus } = require('../config/db');
 const fileDB = require('../services/fileDB');
 
+const CONSENT_VERSION = 'privacy-policy-v1';
+
 const userSchema = new mongoose.Schema({
   name: {
     type: String,
@@ -39,6 +41,20 @@ const userSchema = new mongoose.Schema({
   tokenVersion: {
     type: Number,
     default: 0,
+  },
+  consentAt: {
+    type: Date,
+  },
+  consentVersion: {
+    type: String,
+  },
+  deletedAt: {
+    type: Date,
+    default: null,
+  },
+  anonymized: {
+    type: Boolean,
+    default: false,
   },
   createdAt: {
     type: Date,
@@ -99,6 +115,18 @@ const User = {
     if (getDBStatus()) return MongooseUser.deleteMany(...args);
     return fileDB.users.deleteMany(...args);
   },
+  async setPassword(user, password) {
+    if (getDBStatus()) {
+      user.password = password;
+    } else {
+      const salt = await bcrypt.genSalt(10);
+      user.password = await bcrypt.hash(password, salt);
+    }
+    await user.save();
+    return user;
+  },
 };
+
+User.CONSENT_VERSION = CONSENT_VERSION;
 
 module.exports = User;
