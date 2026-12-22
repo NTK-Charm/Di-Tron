@@ -15,7 +15,8 @@ export async function request(endpoint, options = {}) {
   const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && token && !endpoint.startsWith('/auth/login')) {
+    const invalidCurrentPassword = data.message === 'Mật khẩu hiện tại không chính xác.';
+    if (response.status === 401 && token && !endpoint.startsWith('/auth/login') && !invalidCurrentPassword) {
       clearClientSession();
     }
     throw new Error(data.message || 'Không thể xử lý yêu cầu. Vui lòng thử lại.');
@@ -66,6 +67,30 @@ export const api = {
   register: user => request('/auth/register', {
     method: 'POST',
     body: JSON.stringify(user),
+  }),
+  changePassword: (currentPassword, newPassword) => request('/auth/password', {
+    method: 'PUT',
+    body: JSON.stringify({ currentPassword, newPassword }),
+  }),
+  anonymizeAccount: currentPassword => request('/auth/account/delete', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword }),
+  }),
+  getMyHostApplications: () => request('/host-applications/me', { cache: 'no-store' }),
+  getHostApplications: status => {
+    const query = status ? `?status=${encodeURIComponent(status)}` : '';
+    return request(`/host-applications${query}`, { cache: 'no-store' });
+  },
+  createHostApplication: application => request('/host-applications', {
+    method: 'POST',
+    body: JSON.stringify(application),
+  }),
+  approveHostApplication: id => request(`/host-applications/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+  }),
+  rejectHostApplication: (id, reason) => request(`/host-applications/${encodeURIComponent(id)}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
   }),
   updateProfile: profile => request('/auth/profile', {
     method: 'PUT',

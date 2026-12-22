@@ -859,6 +859,22 @@ input[readonly] {
   color: var(--muted);
 }
 
+.form-card .consent-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.form-card .consent-checkbox input {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: auto;
+  margin: 3px 0 0;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
 .filter-panel .btn { width: 100%; }
 
 /* Categories — flat architectural tiles with hairline rule */

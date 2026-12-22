@@ -1546,6 +1546,19 @@ function AccountPage() {
   const user = useCurrentUser();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [consentAccepted, setConsentAccepted] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordNotice, setPasswordNotice] = useState('');
+  const [passwordSaving, setPasswordSaving] = useState(false);
+  const [hostApplicationRefresh, setHostApplicationRefresh] = useState(0);
+  const [hostApplicationError, setHostApplicationError] = useState('');
+  const [hostApplicationNotice, setHostApplicationNotice] = useState('');
+  const [hostApplicationSaving, setHostApplicationSaving] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteAcknowledged, setDeleteAcknowledged] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
+  const [deleteSaving, setDeleteSaving] = useState(false);
   const [savedAvatar, setSavedAvatar] = useState('');
   const [avatarPreview, setAvatarPreview] = useState('');
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -1570,6 +1583,12 @@ function AccountPage() {
     const result = await api.getVouchers();
     return Array.isArray(result.vouchers) ? result.vouchers.length : 0;
   }, [user?.role]);
+  const hostApplicationsState = useLoad(async () => {
+    if (user?.role !== 'guest') return [];
+    const result = await api.getMyHostApplications();
+    if (!Array.isArray(result.applications)) throw new Error('Không thể tải trạng thái đơn đăng ký Chủ nhà.');
+    return result.applications;
+  }, [user?.role, hostApplicationRefresh]);
 
   useEffect(() => {
     if (!user && mode === 'profile') setMode('login');
@@ -1677,8 +1696,106 @@ function AccountPage() {
       setError(requestError.message);
     }
   }
+
+  function clearAccountSession() {
+    localStorage.removeItem('odauToken');
+    localStorage.removeItem('odauUser');
+    localStorage.removeItem('odauSession');
+    window.dispatchEvent(new Event('odau-state'));
+  }
+
+  async function changePassword(event) {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordNotice('');
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const currentPassword = String(form.get('currentPassword') || '');
+    const newPassword = String(form.get('newPassword') || '');
+    const confirmPassword = String(form.get('confirmPassword') || '');
+    if (newPassword !== confirmPassword) {
+      setPasswordError('Mật khẩu xác nhận không khớp với mật khẩu mới.');
+      return;
+    }
+    if (newPassword.length < 8 || newPassword.length > 128) {
+      setPasswordError('Mật khẩu mới phải từ 8 đến 128 ký tự.');
+      return;
+    }
+
+    setPasswordSaving(true);
+    try {
+      const result = await api.changePassword(currentPassword, newPassword);
+      formElement.reset();
+      clearAccountSession();
+      setMode('login');
+      setPasswordNotice(`${result.message} Bạn đã được đăng xuất và cần đăng nhập lại.`);
+      setNotice(`${result.message} Bạn đã được đăng xuất và cần đăng nhập lại.`);
+      navigate('/account', { replace: true });
+    } catch (requestError) {
+      setPasswordError(requestError.message);
+    } finally {
+      setPasswordSaving(false);
+    }
+  }
+
+  async function submitHostApplication(event) {
+    event.preventDefault();
+    setHostApplicationError('');
+    setHostApplicationNotice('');
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setHostApplicationSaving(true);
+    try {
+      const result = await api.createHostApplication({
+        propertyName: String(form.get('propertyName') || '').trim(),
+        description: String(form.get('description') || '').trim(),
+        contactPhone: String(form.get('contactPhone') || '').trim(),
+        area: String(form.get('area') || '').trim(),
+      });
+      formElement.reset();
+      setHostApplicationNotice(result.message);
+      setHostApplicationRefresh(value => value + 1);
+    } catch (requestError) {
+      setHostApplicationError(requestError.message);
+    } finally {
+      setHostApplicationSaving(false);
+    }
+  }
+
+  async function anonymizeAccount(event) {
+    event.preventDefault();
+    setDeleteError('');
+    if (!deleteAcknowledged) {
+      setDeleteError('Vui lòng xác nhận bạn đã hiểu hệ quả trước khi tiếp tục.');
+      return;
+    }
+    if (!deletePassword) {
+      setDeleteError('Vui lòng nhập mật khẩu hiện tại để xác nhận.');
+      return;
+    }
+    setDeleteSaving(true);
+    try {
+      const result = await api.anonymizeAccount(deletePassword);
+      clearAccountSession();
+      setShowDeleteDialog(false);
+      setDeletePassword('');
+      setDeleteAcknowledged(false);
+      setMode('login');
+      setNotice(result.message);
+      navigate('/account', { replace: true });
+    } catch (requestError) {
+      setDeleteError(requestError.message);
+    } finally {
+      setDeleteSaving(false);
+    }
+  }
+
   async function submit(event) {
     event.preventDefault(); setError(''); setNotice('');
+    if (mode === 'register' && !consentAccepted) {
+      setError('Bạn cần tích chọn đồng ý với Điều khoản và Chính sách bảo vệ dữ liệu cá nhân trước khi đăng ký.');
+      return;
+    }
     const form = new FormData(event.currentTarget);
     try {
       let result;
@@ -1692,12 +1809,18 @@ function AccountPage() {
           email: form.get('email'), password: form.get('password'),
         };
         result = mode === 'register'
-          ? await api.register({ ...payload, name: form.get('name'), phone: form.get('phone') })
+          ? await api.register({
+            ...payload,
+            name: form.get('name'),
+            phone: form.get('phone'),
+            consentAccepted,
+          })
           : await api.login(payload);
         localStorage.setItem('odauToken', result.token);
         localStorage.setItem('odauUser', JSON.stringify(result.user));
         localStorage.setItem('odauSession', result.user.email);
         window.dispatchEvent(new Event('odau-state'));
+        setPasswordNotice('');
         navigate('/');
       }
     } catch (requestError) { setError(requestError.message); }
@@ -1715,6 +1838,7 @@ function AccountPage() {
     const createdLabel = createdDate && Number.isFinite(createdDate.getTime())
       ? createdDate.toLocaleDateString('vi-VN')
       : '';
+    const latestHostApplication = hostApplicationsState.data?.[0] || null;
     return <Page title="Tài khoản của bạn" className="account-page">
       <Notice error={error}>{notice && <div className="notice success">{notice}</div>}</Notice>
       <div className="account-dashboard">
@@ -1773,16 +1897,92 @@ function AccountPage() {
               <button className="btn btn-outline danger-text" type="button" onClick={logoutAllDevices}>Đăng xuất mọi thiết bị</button>
             </nav>
           </section>
+          {user.role === 'guest' && <section className="account-panel">
+            <h2>Đăng ký trở thành Chủ nhà</h2>
+            <p className="muted small">Gửi thông tin chỗ nghỉ để quản trị viên xem xét. Hồ sơ chỉ được dùng cho việc liên hệ và xét duyệt đăng ký.</p>
+            {hostApplicationsState.loading && <p className="muted">Đang tải trạng thái đơn…</p>}
+            {hostApplicationsState.error && <Notice error={hostApplicationsState.error} />}
+            {latestHostApplication?.status === 'pending' && <div className="host-application-status status-pending">
+              <strong>Đang chờ duyệt</strong>
+              <span>Đơn gần nhất gửi ngày {formattedDateTime(latestHostApplication.createdAt)}. Bạn không thể gửi đơn mới khi đơn này đang được xử lý.</span>
+            </div>}
+            {latestHostApplication?.status === 'rejected' && <div className="host-application-status status-rejected">
+              <strong>Bị từ chối</strong>
+              <span>Lý do từ quản trị viên: {latestHostApplication.reason || 'Quản trị viên chưa cung cấp lý do.'}</span>
+              <span>Bạn có thể cập nhật thông tin bên dưới và nộp lại.</span>
+            </div>}
+            {latestHostApplication?.status === 'approved' && <div className="notice success">
+              Yêu cầu của bạn đã được duyệt làm Chủ nhà. Nếu phiên đăng nhập vẫn hiển thị vai trò cũ, vui lòng đăng xuất rồi đăng nhập lại.
+            </div>}
+            {hostApplicationNotice && <div className="notice success">{hostApplicationNotice}</div>}
+            {hostApplicationError && <Notice error={hostApplicationError} />}
+            {latestHostApplication?.status !== 'pending' && latestHostApplication?.status !== 'approved' && <form className="account-setting-form" onSubmit={submitHostApplication}>
+              <label>Tên chỗ nghỉ<input name="propertyName" minLength="2" maxLength="120" required /></label>
+              <label>Mô tả chỗ nghỉ<textarea name="description" minLength="20" maxLength="2000" rows="4" required /></label>
+              <label>Số điện thoại liên hệ<input name="contactPhone" type="tel" minLength="8" maxLength="20" required /></label>
+              <label>Khu vực<input name="area" minLength="2" maxLength="120" required /></label>
+              <button className="btn" type="submit" disabled={hostApplicationSaving || hostApplicationsState.loading}>
+                {hostApplicationSaving ? 'Đang gửi…' : 'Gửi đăng ký Chủ nhà'}
+              </button>
+            </form>}
+          </section>}
+          {user.role === 'owner' && <section className="account-panel">
+            <h2>Trạng thái Chủ nhà</h2>
+            <div className="notice success">Tài khoản của bạn đã được duyệt làm Chủ nhà. Nếu phiên đăng nhập cũ chưa cập nhật quyền, hãy đăng xuất và đăng nhập lại.</div>
+          </section>}
+          <section className="account-panel">
+            <h2>Đổi mật khẩu</h2>
+            <p className="muted small">Sau khi đổi mật khẩu, phiên đăng nhập hiện tại và các thiết bị khác sẽ bị thu hồi.</p>
+            {passwordNotice && <div className="notice success" role="status">{passwordNotice}</div>}
+            <form className="account-setting-form" onSubmit={changePassword}>
+              <label>Mật khẩu hiện tại<input name="currentPassword" type="password" autoComplete="current-password" required /></label>
+              <label>Mật khẩu mới<input name="newPassword" type="password" minLength="8" maxLength="128" autoComplete="new-password" required /></label>
+              <label>Xác nhận mật khẩu mới<input name="confirmPassword" type="password" minLength="8" maxLength="128" autoComplete="new-password" required /></label>
+              <button className="btn" type="submit" disabled={passwordSaving}>{passwordSaving ? 'Đang cập nhật…' : 'Đổi mật khẩu'}</button>
+            </form>
+            {passwordError && <Notice error={passwordError} />}
+          </section>
+          <section className="account-panel account-danger-zone">
+            <h2>Vùng nguy hiểm</h2>
+            <p>Ẩn danh sẽ xóa thông tin cá nhân khỏi tài khoản và ngừng cho phép đăng nhập. Các đơn đặt phòng vẫn được giữ nguyên để đối soát.</p>
+            <button className="btn btn-outline danger-text" type="button" onClick={() => { setDeleteError(''); setShowDeleteDialog(true); }}>Yêu cầu ẩn danh tài khoản</button>
+          </section>
         </div>
       </div>
+      {showDeleteDialog && <div className="booking-modal-backdrop" onClick={() => !deleteSaving && setShowDeleteDialog(false)}>
+        <section className="booking-confirmation-dialog account-delete-dialog" role="dialog" aria-modal="true" aria-labelledby="accountDeleteTitle" onClick={event => event.stopPropagation()}>
+          <h2 id="accountDeleteTitle">Xác nhận ẩn danh tài khoản</h2>
+          <p>Thông tin cá nhân của bạn sẽ được ẩn danh và tài khoản sẽ không thể đăng nhập nữa. Các đơn đặt phòng vẫn được giữ nguyên để đối soát.</p>
+          <form className="account-setting-form" onSubmit={anonymizeAccount}>
+            <label>Mật khẩu hiện tại<input type="password" autoComplete="current-password" value={deletePassword} onChange={event => setDeletePassword(event.target.value)} required /></label>
+            <label className="consent-checkbox"><input type="checkbox" checked={deleteAcknowledged} onChange={event => setDeleteAcknowledged(event.target.checked)} /> Tôi hiểu và đồng ý với hệ quả ẩn danh tài khoản.</label>
+            {deleteError && <Notice error={deleteError} />}
+            <div className="account-dialog-actions">
+              <button className="btn btn-outline" type="button" disabled={deleteSaving} onClick={() => setShowDeleteDialog(false)}>Hủy</button>
+              <button className="btn danger-button" type="submit" disabled={deleteSaving}>{deleteSaving ? 'Đang xử lý…' : 'Xác nhận ẩn danh'}</button>
+            </div>
+          </form>
+        </section>
+      </div>}
     </Page>;
   }
   return <Page title={mode === 'register' ? 'Tạo tài khoản' : mode === 'profile' ? 'Cập nhật hồ sơ' : 'Đăng nhập'} className={mode === 'profile' ? 'account-page account-edit-page' : ''}>
     <form className={`form-card account-card${mode === 'profile' ? ' account-edit-card' : ''}`} onSubmit={submit}>
-      <Notice error={error}>{notice && <div className="notice success">{notice}</div>}</Notice>
+      <Notice error={error}>
+        {notice && <div className="notice success">{notice}</div>}
+        {passwordNotice && <div className="notice success" role="status">{passwordNotice}</div>}
+      </Notice>
       {(mode === 'register' || mode === 'profile') && <label>Họ và tên<input name="name" required defaultValue={user?.name || ''} /></label>}
       {mode !== 'profile' && <><label>Email<input name="email" type="email" required /></label><label>Mật khẩu<input name="password" type="password" minLength={mode === 'register' ? 8 : undefined} placeholder={mode === 'register' ? 'Tối thiểu 8 ký tự' : ''} required /></label></>}
       {(mode === 'register' || mode === 'profile') && <label>Số điện thoại<input name="phone" defaultValue={user?.phone || ''} /></label>}
+      {mode === 'register' && <div className="consent-block">
+        <label className="consent-checkbox"><input name="consentAccepted" type="checkbox" checked={consentAccepted} aria-describedby="consentPolicySummary" onChange={event => { setConsentAccepted(event.target.checked); if (event.target.checked) setError(''); }} /> Tôi đồng ý với Điều khoản và Chính sách bảo vệ dữ liệu cá nhân.</label>
+        <p className="muted small">Mục đích thu thập: tạo và bảo vệ tài khoản, xử lý đặt phòng, liên hệ hỗ trợ.</p>
+        <details id="consentPolicySummary" className="consent-policy-summary">
+          <summary>Xem tóm tắt Chính sách bảo vệ dữ liệu cá nhân</summary>
+          <p>Đi Trốn thu thập họ tên, email và thông tin liên hệ để tạo tài khoản, xác thực đăng nhập, xử lý đặt phòng và hỗ trợ khách hàng; chỉ lưu trữ và sử dụng cho các mục đích này theo chính sách áp dụng.</p>
+        </details>
+      </div>}
       {mode === 'register' && <p className="muted small">Tài khoản mới mặc định là Khách hàng. Muốn đăng chỗ nghỉ, liên hệ Quản trị viên để cấp quyền Chủ nhà.</p>}
       <button className="btn full-width" type="submit">{mode === 'register' ? 'Đăng ký' : mode === 'profile' ? 'Lưu thay đổi' : 'Đăng nhập'}</button>
       <p className="form-switch">{mode === 'login' ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'} <button type="button" className="text-button" onClick={() => { setError(''); setMode(mode === 'register' ? 'login' : 'register'); }}> {mode === 'login' ? 'Đăng ký ngay' : 'Đăng nhập'}</button></p>
@@ -2453,6 +2653,11 @@ function emptyVoucherForm() {
 function AdminPage() {
   const user = useCurrentUser();
   const isAdmin = user?.role === 'admin';
+  const [activeTab, setActiveTab] = useState('overview');
+  const [applicationStatus, setApplicationStatus] = useState('');
+  const [rejectingApplicationId, setRejectingApplicationId] = useState('');
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [reviewingApplicationId, setReviewingApplicationId] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [auditRefresh, setAuditRefresh] = useState(0);
   const [logSeverity, setLogSeverity] = useState('ALL');
@@ -2476,6 +2681,9 @@ function AdminPage() {
   const orders = useLoad(async () => isAdmin ? (await api.getOrders()).orders : [], [isAdmin, refresh]);
   const configState = useLoad(async () => isAdmin ? (await api.getConfig()).config : null, [isAdmin, refresh]);
   const adminVouchers = useLoad(async () => isAdmin ? (await api.getAdminVouchers()).vouchers : [], [isAdmin, refresh]);
+  const hostApplications = useLoad(async () => isAdmin
+    ? (await api.getHostApplications(applicationStatus)).applications
+    : [], [isAdmin, applicationStatus, refresh]);
   const auditLogs = useLoad(
     async () => isAdmin
       ? (await api.getAuditLogs({ severity: logSeverity, q: debouncedLogQuery, limit: 80 })).logs
@@ -2662,6 +2870,41 @@ function AdminPage() {
       setError(e.message);
     }
   }
+  async function approveHostApplication(application) {
+    const sender = (users.data || []).find(account => String(account._id) === String(application.userId));
+    if (!window.confirm(`Duyệt đơn của ${sender?.name || sender?.email || 'người dùng này'} và cấp quyền Chủ nhà? Người dùng cần đăng nhập lại.`)) return;
+    setError(''); setNotice(''); setReviewingApplicationId(application._id);
+    try {
+      const result = await api.approveHostApplication(application._id);
+      setNotice(result.message);
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setReviewingApplicationId('');
+    }
+  }
+  async function rejectHostApplication(event, application) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const reason = String(form.get('reason') || '').trim();
+    if (!reason) {
+      setError('Vui lòng nhập lý do từ chối đơn.');
+      return;
+    }
+    setError(''); setNotice(''); setReviewingApplicationId(application._id);
+    try {
+      const result = await api.rejectHostApplication(application._id, reason);
+      setNotice(result.message);
+      setRejectingApplicationId('');
+      setRejectionReason('');
+      setRefresh(value => value + 1);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setReviewingApplicationId('');
+    }
+  }
   async function exportLogs() {
     setError(''); setNotice('');
     try {
@@ -2682,6 +2925,60 @@ function AdminPage() {
   if (!isAdmin) return <Page title="Quản trị"><div className="notice">Khu vực dành cho quản trị viên. <Link to="/account">Đăng nhập</Link></div></Page>;
   return <Page title="Bảng điều khiển quản trị">
     <Notice error={error}>{notice && <div className="notice success">{notice}</div>}</Notice>
+    <nav className="owner-tabs" role="tablist" aria-label="Khu vực quản trị">
+      <button type="button" role="tab" aria-selected={activeTab === 'overview'} className={activeTab === 'overview' ? 'active' : ''} onClick={() => setActiveTab('overview')}>Tổng quan</button>
+      <button type="button" role="tab" aria-selected={activeTab === 'applications'} className={activeTab === 'applications' ? 'active' : ''} onClick={() => setActiveTab('applications')}>
+        Duyệt yêu cầu Chủ nhà
+        {hostApplications.data?.filter(application => application.status === 'pending').length > 0 && <span className="owner-tab-count">{hostApplications.data.filter(application => application.status === 'pending').length}</span>}
+      </button>
+    </nav>
+    {activeTab === 'applications' ? <section className="management-section host-application-admin">
+      <div className="owner-toolbar">
+        <div><h2>Duyệt yêu cầu Chủ nhà</h2><p>Xem nội dung đăng ký và xử lý các đơn đang chờ.</p></div>
+        <select aria-label="Lọc trạng thái đơn đăng ký Chủ nhà" value={applicationStatus} onChange={event => setApplicationStatus(event.target.value)}>
+          <option value="">Tất cả</option>
+          <option value="pending">Chờ duyệt</option>
+          <option value="approved">Đã duyệt</option>
+          <option value="rejected">Từ chối</option>
+        </select>
+      </div>
+      {hostApplications.loading && <p className="muted">Đang tải danh sách đơn…</p>}
+      {hostApplications.error && <Notice error={hostApplications.error} />}
+      <div className="host-application-list">
+        {(hostApplications.data || []).map(application => {
+          const sender = (users.data || []).find(account => String(account._id) === String(application.userId));
+          const statusLabels = { pending: 'Chờ duyệt', approved: 'Đã duyệt', rejected: 'Từ chối' };
+          return <article className="host-application-card" key={application._id}>
+            <div className="host-application-card-heading">
+              <div><h3>{application.propertyName}</h3><p>{sender?.name || 'Người dùng'} · {sender?.email || application.userId}</p></div>
+              <span className={`host-application-badge host-application-${application.status}`}>{statusLabels[application.status] || application.status}</span>
+            </div>
+            <dl className="host-application-details">
+              <div><dt>Ngày gửi</dt><dd>{formattedDateTime(application.createdAt)}</dd></div>
+              <div><dt>Số điện thoại</dt><dd>{application.contactPhone}</dd></div>
+              <div><dt>Khu vực</dt><dd>{application.area}</dd></div>
+              <div className="host-application-description"><dt>Nội dung đăng ký</dt><dd>{application.description}</dd></div>
+              {application.status === 'rejected' && <div className="host-application-description"><dt>Lý do từ chối</dt><dd>{application.reason || 'Không có lý do được lưu.'}</dd></div>}
+            </dl>
+            {application.status === 'pending' && <div className="host-application-actions">
+              <button type="button" className="btn" disabled={reviewingApplicationId === application._id} onClick={() => approveHostApplication(application)}>
+                {reviewingApplicationId === application._id ? 'Đang xử lý…' : 'Duyệt'}
+              </button>
+              {rejectingApplicationId === application._id
+                ? <form className="host-rejection-form" onSubmit={event => rejectHostApplication(event, application)}>
+                  <label>Lý do từ chối (bắt buộc)<textarea name="reason" rows="3" maxLength="500" required value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} /></label>
+                  <div className="owner-row-actions">
+                    <button type="submit" className="btn danger-button" disabled={reviewingApplicationId === application._id || !rejectionReason.trim()}>{reviewingApplicationId === application._id ? 'Đang xử lý…' : 'Gửi từ chối'}</button>
+                    <button type="button" className="btn btn-outline" disabled={reviewingApplicationId === application._id} onClick={() => { setRejectingApplicationId(''); setRejectionReason(''); }}>Hủy</button>
+                  </div>
+                </form>
+                : <button type="button" className="btn btn-outline danger-text" disabled={reviewingApplicationId === application._id} onClick={() => { setRejectingApplicationId(application._id); setRejectionReason(''); }}>Từ chối</button>}
+            </div>}
+          </article>;
+        })}
+        {!hostApplications.loading && !(hostApplications.data || []).length && <p className="muted">Không có đơn đăng ký ở trạng thái này.</p>}
+      </div>
+    </section> : <>
     <div className="stats-grid"><div className="stat-card"><strong>{stays.data?.length || 0}</strong><span>Chỗ nghỉ</span></div><div className="stat-card"><strong>{orders.data?.length || 0}</strong><span>Đơn đặt</span></div><div className="stat-card"><strong>{users.data?.length || 0}</strong><span>Tài khoản</span></div><div className="stat-card"><strong>{categories.data?.length || 0}</strong><span>Danh mục</span></div></div>
     <section className="management-section"><h2>Chỗ nghỉ</h2><div className="admin-list">{(stays.data || []).map(stay => <div className="admin-row" key={stay._id}><span>{stay.name} · {stay.place} · {money(stay.price)}</span><button className="text-button danger-text" onClick={() => removeStay(stay._id)}>Xóa</button></div>)}</div></section>
     <section className="management-section"><h2>Danh mục</h2><form className="inline-form" onSubmit={addCategory}><input name="icon" placeholder="Biểu tượng" /><input name="name" required placeholder="Tên danh mục" /><button className="btn">Thêm</button></form>
@@ -2808,6 +3105,7 @@ function AdminPage() {
         {!auditLogs.loading && !(auditLogs.data || []).length && <tr><td colSpan="6" className="owner-empty-cell">Chưa có bản ghi nhật ký phù hợp.</td></tr>}
       </tbody></table></div>
     </section>
+    </>}
   </Page>;
 }
 

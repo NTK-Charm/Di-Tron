@@ -77,7 +77,7 @@ async function main() {
       JWT_SECRET: 'ditron_security_test_secret_key_2026',
       FILE_DB_DIR: tempDataDir,
       AUDIT_LOG_PATH: tempAuditPath,
-      RATE_LIMIT_AUTH_MAX: '10',
+      RATE_LIMIT_AUTH_MAX: '20',
       RATE_LIMIT_API_MAX: '300',
       RATE_LIMIT_ORDER_MAX: '50',
     },
@@ -132,22 +132,31 @@ async function main() {
   await runCase('2. Chặn tự đăng ký role="admin"/"owner" & chặn mật khẩu yếu', async () => {
     const weakShort = await apiFetch('/api/auth/register', {
       method: 'POST',
-      body: { name: 'Weak Short', email: 'weak1@ditron.test', password: '123456' },
+      body: { name: 'Weak Short', email: 'weak1@ditron.test', password: '123456', consentAccepted: true },
     });
     assert.strictEqual(weakShort.status, 400, `Mật khẩu < 8 ký tự phải 400, nhận ${weakShort.status}`);
 
     const weakCommon = await apiFetch('/api/auth/register', {
       method: 'POST',
-      body: { name: 'Weak Common', email: 'weak2@ditron.test', password: 'password123' },
+      body: { name: 'Weak Common', email: 'weak2@ditron.test', password: 'password123', consentAccepted: true },
     });
     assert.strictEqual(weakCommon.status, 400, `Mật khẩu phổ biến phải 400, nhận ${weakCommon.status}`);
 
+    const consentMissing = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      body: { name: 'No Consent', email: 'noconsent@ditron.test', password: 'StrongPass123!' },
+    });
+    assert.strictEqual(consentMissing.status, 400, 'Thiếu đồng ý chính sách phải nhận 400');
+    assert.match(consentMissing.data.message, /đồng ý/i);
+
     const ownerTry = await apiFetch('/api/auth/register', {
       method: 'POST',
-      body: { name: 'Owner Try', email: 'ownertry@ditron.test', password: 'StrongPass123!', role: 'owner' },
+      body: { name: 'Owner Try', email: 'ownertry@ditron.test', password: 'StrongPass123!', role: 'owner', consentAccepted: true },
     });
     assert.strictEqual(ownerTry.status, 201, `Kỳ vọng 201, nhận ${ownerTry.status}: ${ownerTry.raw}`);
     assert.strictEqual(ownerTry.data.user.role, 'guest', 'Tự đăng ký role owner phải bị hạ về guest!');
+    assert.ok(ownerTry.data.user.consentAt, 'Thiếu thời điểm đồng ý chính sách');
+    assert.strictEqual(ownerTry.data.user.consentVersion, 'privacy-policy-v1');
 
     const res = await apiFetch('/api/auth/register', {
       method: 'POST',
@@ -156,6 +165,7 @@ async function main() {
         email: 'attacker@ditron.test',
         password: 'TestPass123!',
         role: 'admin',
+        consentAccepted: true,
       },
     });
     assert.strictEqual(res.status, 201, `Kỳ vọng 201, nhận ${res.status}: ${res.raw}`);
@@ -163,6 +173,119 @@ async function main() {
     hackerUser = res.data.user;
     hackerToken = res.data.token;
     issuedTokens.push(hackerToken);
+  });
+
+  await runCase('T017. Đồng ý, đổi mật khẩu, ẩn danh và giữ nguyên đơn hàng', async () => {
+    const oldEmail = 't017.account@ditron.test';
+    const oldPassword = 'InitialPass123!';
+    const newPassword = 'UpdatedPass456!';
+    const signup = await apiFetch('/api/auth/register', {
+      method: 'POST',
+      body: {
+        name: 'T017 Test User',
+        email: oldEmail,
+        password: oldPassword,
+        consentAccepted: true,
+      },
+    });
+    assert.strictEqual(signup.status, 201, `Đăng ký tài khoản kiểm thử thất bại: ${signup.raw}`);
+    const userId = signup.data.user._id;
+    const initialToken = signup.data.token;
+
+    const samePassword = await apiFetch('/api/auth/password', {
+      method: 'PUT',
+      token: initialToken,
+      body: { currentPassword: oldPassword, newPassword: oldPassword },
+    });
+    assert.strictEqual(samePassword.status, 400, 'Phải từ chối mật khẩu mới trùng mật khẩu cũ');
+
+    const weakPassword = await apiFetch('/api/auth/password', {
+      method: 'PUT',
+      token: initialToken,
+      body: { currentPassword: oldPassword, newPassword: 'password123' },
+    });
+    assert.strictEqual(weakPassword.status, 400, 'Mật khẩu mới phải qua validateNewPassword');
+
+    const changedPassword = await apiFetch('/api/auth/password', {
+      method: 'PUT',
+      token: initialToken,
+      body: { currentPassword: oldPassword, newPassword },
+    });
+    assert.strictEqual(changedPassword.status, 200, `Đổi mật khẩu thất bại: ${changedPassword.raw}`);
+    assert.strictEqual((await apiFetch('/api/auth/me', { token: initialToken })).status, 401, 'Token cũ phải bị thu hồi');
+    const newLogin = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      body: { email: oldEmail, password: newPassword },
+    });
+    assert.strictEqual(newLogin.status, 200, `Mật khẩu mới không đăng nhập được: ${newLogin.raw}`);
+
+    const order = await apiFetch('/api/orders', {
+      method: 'POST',
+      token: newLogin.data.token,
+      body: {
+        stayId: 'stay_02',
+        guestName: 'T017 Test User',
+        phone: '0900000000',
+        checkin: futureDate(90),
+        checkout: futureDate(92),
+        paymentMethod: 'Thanh toán khi nhận phòng (COD)',
+      },
+    });
+    assert.strictEqual(order.status, 201, `Tạo đơn kiểm thử thất bại: ${order.raw}`);
+    const orderId = String(order.data.order._id);
+
+    const lastAdmin = await apiFetch('/api/auth/account/delete', {
+      method: 'POST',
+      token: adminToken,
+      body: { currentPassword: 'adminpassword123' },
+    });
+    assert.strictEqual(lastAdmin.status, 409, 'Không được ẩn danh admin cuối cùng');
+
+    const anonymized = await apiFetch('/api/auth/account/delete', {
+      method: 'POST',
+      token: newLogin.data.token,
+      body: { currentPassword: newPassword },
+    });
+    assert.strictEqual(anonymized.status, 200, `Ẩn danh tài khoản thất bại: ${anonymized.raw}`);
+    assert.strictEqual((await apiFetch('/api/auth/me', { token: newLogin.data.token })).status, 401, 'Token sau ẩn danh phải bị thu hồi');
+    assert.strictEqual((await apiFetch('/api/auth/login', {
+      method: 'POST',
+      body: { email: `deleted_${userId}@anonymized.local`, password: newPassword },
+    })).status, 401, 'Tài khoản đã ẩn danh không được đăng nhập');
+
+    const users = await apiFetch('/api/auth/users', { token: adminToken });
+    const anonymizedUser = users.data.users.find((user) => String(user._id) === String(userId));
+    assert.ok(anonymizedUser, 'Không tìm thấy bản ghi User đã ẩn danh');
+    assert.strictEqual(anonymizedUser.name, 'Người dùng đã xóa');
+    assert.strictEqual(anonymizedUser.email, `deleted_${userId}@anonymized.local`);
+    assert.strictEqual(anonymizedUser.phone, '');
+    assert.strictEqual(anonymizedUser.anonymized, true);
+    assert.ok(anonymizedUser.deletedAt);
+
+    const preservedOrders = await apiFetch(`/api/orders?guestEmail=${encodeURIComponent(oldEmail)}`, { token: adminToken });
+    const savedOrder = preservedOrders.data.orders.find((item) => String(item._id) === orderId);
+    assert.ok(savedOrder, 'Đơn hàng phải còn nguyên sau ẩn danh');
+    assert.strictEqual(savedOrder.guestEmail, oldEmail);
+    assert.strictEqual(savedOrder.guestName, 'T017 Test User');
+    assert.strictEqual(savedOrder.orderCode, order.data.order.orderCode);
+    assert.strictEqual(savedOrder.total, order.data.order.total);
+
+    const passwordEvents = await apiFetch('/api/admin/audit-logs?event=USER_PASSWORD_CHANGED&limit=50', { token: adminToken });
+    const passwordEvent = passwordEvents.data.logs.find((entry) => entry.target?.id === String(userId));
+    assert.ok(passwordEvent, 'Thiếu audit USER_PASSWORD_CHANGED');
+    const passwordEventText = JSON.stringify(passwordEvent);
+    assert.ok(!passwordEventText.includes(oldPassword) && !passwordEventText.includes(newPassword), 'Audit mật khẩu không được chứa mật khẩu thô');
+    assert.ok(!passwordEventText.includes('$2'), 'Audit mật khẩu không được chứa password hash');
+
+    const anonymizeEvents = await apiFetch('/api/admin/audit-logs?event=USER_ACCOUNT_ANONYMIZED&limit=50', { token: adminToken });
+    const anonymizeEvent = anonymizeEvents.data.logs.find((entry) => entry.target?.id === String(userId));
+    assert.ok(anonymizeEvent, 'Thiếu audit USER_ACCOUNT_ANONYMIZED');
+    assert.ok(!JSON.stringify(anonymizeEvent).includes(oldEmail), 'Audit ẩn danh không được chứa email cũ');
+
+    const activityLogs = await apiFetch('/api/admin/audit-logs?event=HTTP_ACTIVITY&limit=500', { token: adminToken });
+    const deleteActivity = activityLogs.data.logs.find((entry) => entry.requestId === anonymized.headers.get('x-request-id'));
+    assert.ok(deleteActivity, 'Thiếu HTTP_ACTIVITY cho yêu cầu ẩn danh');
+    assert.notStrictEqual(deleteActivity.actor.email, oldEmail, 'HTTP_ACTIVITY không được giữ email cũ');
   });
 
   // 3. Chặn truy cập không có token (401)
@@ -1244,7 +1367,7 @@ async function main() {
   // 16. Chống Brute-Force (429) + Xác minh Audit Log đầy đủ & không lộ bí mật
   await runCase('16. Rate Limit Brute-Force (429) & Kiểm tra toàn vẹn Audit Log', async () => {
     let hit429 = false;
-    for (let i = 0; i < 12; i += 1) {
+    for (let i = 0; i < 22; i += 1) {
       const res = await apiFetch('/api/auth/login', {
         method: 'POST',
         body: { email: 'admin@ditron.vn', password: 'wrongpassword' },

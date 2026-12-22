@@ -70,6 +70,7 @@ app.use('/api/stays', require('./routes/stayRoutes'));
 app.use('/api/orders', require('./routes/orderRoutes'));
 app.use('/api/categories', require('./routes/categoryRoutes'));
 app.use('/api/reviews', require('./routes/reviewRoutes'));
+app.use('/api/host-applications', require('./routes/hostAppRoutes'));
 app.use('/api/config', configRouter);
 app.use('/api/admin/config', adminConfigRouter);
 app.use('/api/vouchers', voucherRouter);
